@@ -769,7 +769,7 @@
           <div class="slip-item-main">
             <div class="slip-item-match">${escapeHtml(item.home_team)} vs ${escapeHtml(item.away_team)}</div>
             <div class="slip-item-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))}</div>
-            <div class="slip-item-pick">${escapeHtml(item.recommended_market)} (${item.win_probability_pct.toFixed(1)}% Model)</div>
+            <div class="slip-item-pick">${escapeHtml(item.recommended_market)} (${Number(item.win_probability_pct || 0).toFixed(1)}% Model)</div>
           </div>
           <div class="slip-item-right">
             <span class="slip-item-odds tabular">${Number(item.best_odds).toFixed(2)}</span>
@@ -807,7 +807,7 @@
               <span>@${Number(item.best_odds).toFixed(2)}</span>
             </div>
             <div class="print-row-pick">Pick: ${escapeHtml(item.recommended_market)}</div>
-            <div class="print-row-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))} · Model: ${item.win_probability_pct.toFixed(1)}%</div>
+            <div class="print-row-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))} · Model: ${Number(item.win_probability_pct || 0).toFixed(1)}%</div>
           </div>
         `
         )
@@ -832,7 +832,7 @@
       `StatEdge 70+ Booking Slip (${state.slipBookie})`,
       ...state.bookingSlip.map(
         (item, i) =>
-          `${i + 1}. ${item.home_team} vs ${item.away_team} — ${item.recommended_market} @ ${Number(item.best_odds).toFixed(2)} (${item.win_probability_pct.toFixed(1)}%)`
+          `${i + 1}. ${item.home_team} vs ${item.away_team} — ${item.recommended_market} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
       ),
       `Selections: ${state.bookingSlip.length} | Combined Odds: ${combinedOdds.toFixed(2)} | Stake: ${state.currency}${stake.toFixed(2)} | Potential Payout: ${state.currency}${payout.toFixed(2)}`,
     ];
@@ -862,8 +862,8 @@
 
   if (els.slipFab) {
     els.slipFab.addEventListener("click", () => {
-      renderBookingSlip();
       els.bookingSlipModal.classList.add("open");
+      renderBookingSlip();
     });
   }
   if (els.slipBookieSelect) {
