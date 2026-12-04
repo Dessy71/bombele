@@ -219,6 +219,66 @@
     </div>
   </div>
 
+  <!-- Floating Booking Slip Trigger -->
+  <button id="slipFab" class="slip-fab" title="Open Booking Slip">
+    <span>🎫 Booking Slip</span>
+    <span id="slipFabCount" class="slip-fab-count tabular">0</span>
+    <span id="slipFabOdds" class="slip-fab-odds tabular">1.00x</span>
+  </button>
+
+  <!-- Booking Slip Modal (SportyBet-style) -->
+  <div id="bookingSlipModal" class="modal-backdrop">
+    <div class="modal-card slip-modal-card">
+      <div class="modal-header">
+        <div class="modal-title">🎫 Pre-Stake Booking Slip</div>
+        <button class="close-btn" data-close="bookingSlipModal">&times;</button>
+      </div>
+
+      <div class="slip-toolbar">
+        <div class="form-field" style="flex: 1;">
+          <label>Target Bookmaker</label>
+          <select id="slipBookieSelect" class="control-select">
+            <option value="SportyBet">SportyBet</option>
+            <option value="1xBet">1xBet</option>
+            <option value="Betway">Betway</option>
+            <option value="Bet365">Bet365</option>
+            <option value="Best Available">Best Available</option>
+          </select>
+        </div>
+        <div class="form-field" style="flex: 1;">
+          <label>Total Stake (<span id="slipCurrencyLabel">₵</span>)</label>
+          <input id="slipStakeInput" type="number" min="1" step="5" value="50" class="control-input tabular" />
+        </div>
+      </div>
+
+      <div id="slipItemsList" class="slip-items-list"></div>
+
+      <div class="slip-summary-box tabular">
+        <div class="slip-summary-row">
+          <span>Selections</span>
+          <strong id="slipTotalSelections">0</strong>
+        </div>
+        <div class="slip-summary-row">
+          <span>Combined Odds</span>
+          <strong id="slipCombinedOdds" style="color: var(--sky);">1.00</strong>
+        </div>
+        <div class="slip-summary-row">
+          <span>Potential Payout</span>
+          <strong id="slipPotentialPayout" style="color: var(--emerald); font-size: 16px;">₵50.00</strong>
+        </div>
+      </div>
+
+      <div class="slip-actions">
+        <button id="clearSlipBtn" class="btn btn-secondary">🗑️ Clear</button>
+        <button id="copySlipBtn" class="btn btn-secondary">📋 Copy Slip</button>
+        <button id="printSlipBtn" class="btn btn-refresh" style="flex: 1; justify-content: center;">🖨️ Print Booking Slip</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print-Only Booking Slip Ticket -->
+  <div id="printableSlip" class="printable-slip"></div>
+
   <script src="/static/app.js"></script>
 </body>
 </html>
