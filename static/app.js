@@ -707,6 +707,13 @@
     } catch {}
   }
 
+  function getSlipItemPick(item) {
+    if (item.pick_selection) return item.pick_selection;
+    if (item.recommended_market) return item.recommended_market;
+    const live = state.predictions.find((p) => p.event_id === item.event_id);
+    return (live && live.pick_selection) || "Selection";
+  }
+
   function getSlipCombinedOdds() {
     if (!state.bookingSlip.length) return 1;
     return state.bookingSlip.reduce((acc, item) => acc * (Number(item.best_odds) || 1), 1);
@@ -832,7 +839,7 @@
       `BOMBELE SLIP (${state.slipBookie})`,
       ...state.bookingSlip.map(
         (item, i) =>
-          `${i + 1}. ${item.home_team} vs ${item.away_team} — ${item.pick_selection || item.recommended_market || "Selection"} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
+          `${i + 1}. ${item.home_team} vs ${item.away_team} — ${getSlipItemPick(item)} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
       ),
       `Selections: ${state.bookingSlip.length} | Combined Odds: ${combinedOdds.toFixed(2)} | Stake: ${state.currency}${stake.toFixed(2)} | Potential Payout: ${state.currency}${payout.toFixed(2)}`,
     ];
