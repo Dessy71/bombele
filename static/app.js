@@ -725,7 +725,7 @@
         away_team: pred.away_team,
         league_name: pred.league_name,
         kickoff_utc: pred.kickoff_utc,
-        recommended_market: pred.recommended_market,
+        recommended_market: pred.pick_selection || pred.recommended_market || "",
         win_probability_pct: pred.win_probability_pct,
         best_bookie: pred.best_bookie || "SportyBet",
         best_odds: Number(pred.best_odds) || 1.5,
@@ -769,7 +769,7 @@
           <div class="slip-item-main">
             <div class="slip-item-match">${escapeHtml(item.home_team)} vs ${escapeHtml(item.away_team)}</div>
             <div class="slip-item-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))}</div>
-            <div class="slip-item-pick">${escapeHtml(item.recommended_market)} (${Number(item.win_probability_pct || 0).toFixed(1)}% Model)</div>
+            <div class="slip-item-pick">${escapeHtml(item.pick_selection || item.recommended_market || "Selection")} (${Number(item.win_probability_pct || 0).toFixed(1)}% Model)</div>
           </div>
           <div class="slip-item-right">
             <span class="slip-item-odds tabular">${Number(item.best_odds).toFixed(2)}</span>
@@ -794,7 +794,7 @@
 
     els.printableSlip.innerHTML = `
       <div class="print-header">
-        <div class="print-title">STATEDGE 70+ BOOKING SLIP</div>
+        <div class="print-title">BOMBELE SLIP</div>
         <div class="print-sub">Bookmaker: <strong>${escapeHtml(state.slipBookie)}</strong> · Ref: ${slipRef}</div>
         <div class="print-sub">Generated: ${escapeHtml(nowStr)}</div>
       </div>
@@ -806,7 +806,7 @@
               <span>${i + 1}. ${escapeHtml(item.home_team)} vs ${escapeHtml(item.away_team)}</span>
               <span>@${Number(item.best_odds).toFixed(2)}</span>
             </div>
-            <div class="print-row-pick">Pick: ${escapeHtml(item.recommended_market)}</div>
+            <div class="print-row-pick">Pick: ${escapeHtml(item.pick_selection || item.recommended_market || "Selection")}</div>
             <div class="print-row-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))} · Model: ${Number(item.win_probability_pct || 0).toFixed(1)}%</div>
           </div>
         `
@@ -829,10 +829,10 @@
     const stake = Number(state.slipStake) || 0;
     const payout = stake * combinedOdds;
     const lines = [
-      `StatEdge 70+ Booking Slip (${state.slipBookie})`,
+      `BOMBELE SLIP (${state.slipBookie})`,
       ...state.bookingSlip.map(
         (item, i) =>
-          `${i + 1}. ${item.home_team} vs ${item.away_team} — ${item.recommended_market} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
+          `${i + 1}. ${item.home_team} vs ${item.away_team} — ${item.pick_selection || item.recommended_market || "Selection"} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
       ),
       `Selections: ${state.bookingSlip.length} | Combined Odds: ${combinedOdds.toFixed(2)} | Stake: ${state.currency}${stake.toFixed(2)} | Potential Payout: ${state.currency}${payout.toFixed(2)}`,
     ];
