@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StatEdge 70+ · Quantitative Football Prediction & Pre-Stake Terminal</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Sticky Command Header -->
+  <header class="top-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-mark">70+</div>
+        <div>
+          <div class="brand-title">
+            StatEdge Quant Engine
+            <span class="live-dot-pill"><span class="pulse-dot"></span> 2026/27 LIVE</span>
+          </div>
+          <div class="brand-subtitle">7-Category Empirical Priors · Poisson/NegBin Sim · Live Sentiment &amp; Bookie Odds</div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <select id="weekSelector" class="control-select" title="Select Weekly Prediction Drop"></select>
+        <button id="customWeekBtn" class="btn btn-secondary" title="Pick any custom matchweek dates">📅 Custom Week</button>
+        <button id="matchLabBtn" class="btn btn-secondary" title="Score any match &amp; odds on demand">🧪 Match Lab</button>
+        <button id="rulesModalBtn" class="btn btn-secondary" title="View your 7 core stat edges &amp; model weights">📐 7-Stat Model</button>
+        <button id="refreshBtn" class="btn btn-refresh">
+          <svg id="refreshIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span id="refreshBtnText">Refresh Pre-Stake Intel</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- Status & Bankroll Strip -->
+    <section class="status-strip">
+      <div class="status-left">
+        <span>Active Drop: <strong id="activeDropLabel">Loading...</strong></span>
+        <span>•</span>
+        <span>Last Pre-Stake Check: <strong id="lastUpdatedLabel" class="tabular">--</strong></span>
+        <span>•</span>
+        <span>Bookies Tracked: <strong>SportyBet · 1xBet · Betway · Bet365</strong></span>
+      </div>
+
+      <div class="bankroll-box">
+        <span>Staking Bankroll:</span>
+        <select id="currencySelect" class="control-select">
+          <option value="₵" selected>GHS (₵)</option>
+          <option value="$">USD ($)</option>
+          <option value="£">GBP (£)</option>
+          <option value="€">EUR (€)</option>
+        </select>
+        <input id="bankrollInput" type="number" min="10" step="50" value="1000" class="control-input tabular" />
+      </div>
+    </section>
+
+    <!-- 4 KPI Cards -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Ranked Singles This Week</div>
+        <div id="kpiTotalPicks" class="kpi-value tabular">--</div>
+        <div class="kpi-sub">Strictly ordered Highest → Lowest Win %</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Elite Locks (≥80% Win Prob)</div>
+        <div id="kpiEliteLocks" class="kpi-value tabular" style="color: var(--emerald);">--</div>
+        <div id="kpiConfluenceSub" class="kpi-sub">-- Double-Edge Confluence matches</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Model Avg Win Likelihood</div>
+        <div id="kpiAvgProb" class="kpi-value tabular" style="color: var(--sky);">--</div>
+        <div id="kpiAvgEvSub" class="kpi-sub">Avg Value Edge: -- vs Best Bookie</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Recent-Hours Movements</div>
+        <div id="kpiRecentShifts" class="kpi-value tabular" style="color: var(--amber);">--</div>
+        <div id="kpiSteamNewsSub" class="kpi-sub">-- odds steam · -- live news signals</div>
+      </div>
+    </section>
+
+    <!-- What Changed in Recent Hours Panel -->
+    <section class="intel-panel" id="intelPanel">
+      <div class="intel-header" id="intelToggleHeader">
+        <div class="intel-title-group">
+          <span style="font-size: 16px;">⚡</span>
+          <span class="intel-title">What Changed in Recent Hours (Pre-Stake Delta Monitor)</span>
+          <span class="intel-chip tabular" id="intelChipCount">Checking live feeds...</span>
+        </div>
+        <span id="intelToggleCaret" style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">Hide ▲</span>
+      </div>
+      <div class="intel-body" id="intelMoversGrid"></div>
+    </section>
+
+    <!-- Category & Threshold Filter Toolbar -->
+    <section class="filter-bar">
+      <div class="category-pills" id="categoryPills"></div>
+
+      <div class="secondary-filters">
+        <div class="prob-filter-group">
+          <span>Min Win Likelihood:</span>
+          <button class="prob-btn active" data-minprob="0">All Ranked</button>
+          <button class="prob-btn" data-minprob="70">70%+ Edge</button>
+          <button class="prob-btn" data-minprob="75">75%+ Strong</button>
+          <button class="prob-btn" data-minprob="80">80%+ Locks</button>
+        </div>
+
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Search team, league, or market (e.g. Celtic, Barcelona, GG, Cards)..."
+          class="control-input search-input"
+        />
+      </div>
+    </section>
+
+    <!-- Strictly Ranked Individual Predictions List -->
+    <section id="predictionsContainer" class="predictions-list">
+      <div class="empty-state">Running Bayesian-Poisson model &amp; polling live bookmaker lines...</div>
+    </section>
+  </main>
+
+  <!-- Custom Date Window Modal -->
+  <div id="customWeekModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">📅 Generate Weekly Drop for Any Season Dates</div>
+        <button class="close-btn" data-close="customWeekModal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">
+        Pull live fixtures across all 20 leagues for any remaining matchweek of the 2026/27 season and rank every match matching your 7 stat edges.
+      </p>
+      <div class="form-grid">
+        <div class="form-field">
+          <label>Start Date</label>
+          <input id="customStartDate" type="date" value="2027-01-15" class="control-input" />
+        </div>
+        <div class="form-field">
+          <label>End Date (up to 10 days)</label>
+          <input id="customEndDate" type="date" value="2027-01-21" class="control-input" />
+        </div>
+      </div>
+      <button id="runCustomWeekBtn" class="btn btn-refresh" style="width: 100%; justify-content: center;">
+        Generate Weekly Prediction Drop
+      </button>
+    </div>
+  </div>
+
+  <!-- Custom Match Lab Modal -->
+  <div id="matchLabModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">🧪 Pre-Stake Match Lab (On-Demand Scorer)</div>
+        <button class="close-btn" data-close="matchLabModal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">
+        Test any upcoming fixture + live odds from SportyBet, 1xBet, Betway, or Bet365 against your 7-category priors, Poisson/NegBin engine, and live RSS news sentiment.
+      </p>
+      <div class="form-grid">
+        <div class="form-field">
+          <label>Home Team</label>
+          <input id="labHomeTeam" type="text" value="Celtic" class="control-input" placeholder="e.g. FC Barcelona, Celtic" />
+        </div>
+        <div class="form-field">
+          <label>Away Team</label>
+          <input id="labAwayTeam" type="text" value="Rangers" class="control-input" placeholder="e.g. Real Madrid, Rangers" />
+        </div>
+        <div class="form-field">
+          <label>League</label>
+          <select id="labLeagueCode" class="control-select">
+            <option value="sco.1">Scottish Premiership (Plenty of Corners)</option>
+            <option value="eng.1">English Premier League</option>
+            <option value="esp.1">Spanish La Liga</option>
+            <option value="ita.1">Italian Serie A</option>
+            <option value="ned.1">Dutch Eredivisie</option>
+            <option value="ger.1">German Bundesliga</option>
+            <option value="ger.2">German 2. Bundesliga (Plenty of Corners)</option>
+            <option value="por.1">Portuguese Primeira Liga</option>
+            <option value="bel.1">Belgian Pro League</option>
+            <option value="eng.3">English League One (Plenty of Corners)</option>
+            <option value="eng.4">English League Two</option>
+            <option value="eng.5">English National League</option>
+            <option value="col.1">Colombia Primera A (>4 Cards)</option>
+            <option value="arg.1">Argentina Primera División (>4 Cards)</option>
+            <option value="uru.1">Uruguay Primera División (>4 Cards)</option>
+            <option value="ven.1">Venezuela Primera División (>4 Cards)</option>
+            <option value="esp.2">Spain Segunda División (>4 Cards)</option>
+            <option value="bra.1">Brazilian Serie A (Plenty of Corners)</option>
+            <option value="mex.1">Mexico Liga MX (Plenty of Corners)</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Your Bookie Odds (Optional Decimal)</label>
+          <input id="labCustomOdds" type="number" step="0.01" placeholder="e.g. 1.65" class="control-input tabular" />
+        </div>
+      </div>
+      <button id="runLabBtn" class="btn btn-refresh" style="width: 100%; justify-content: center;">
+        Run Live Quant &amp; Sentiment Check
+      </button>
+      <div id="labResultBox" style="margin-top: 16px;"></div>
+    </div>
+  </div>
+
+  <!-- 7-Stat Model Architecture Modal -->
+  <div id="rulesModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">📐 Your 7 Core Stat Edges &amp; Bayesian-Poisson Architecture</div>
+        <button class="close-btn" data-close="rulesModal">&times;</button>
+      </div>
+      <div id="rulesModalContent" style="display: flex; flex-direction: column; gap: 12px; font-size: 13px; color: var(--text-secondary);"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "statedge-football-quant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StatEdge 70+ Quantitative Football Prediction & Pre-Stake Terminal",
+  "engines": {
+    "node": ">=20.x"
+  }
+}
