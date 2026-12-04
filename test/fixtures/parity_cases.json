@@ -1,0 +1,197 @@
+[
+  {
+    "id": "celtic-rangers-corners",
+    "home_team": "Celtic",
+    "away_team": "Rangers",
+    "league_code": "sco.1",
+    "home_form": "WWWDW",
+    "away_form": "LWDLW",
+    "home_record": "12-2-1",
+    "away_record": "10-3-2",
+    "market_odds": {
+      "home_open": 1.5, "home_curr": 1.45,
+      "draw_open": 4.2, "draw_curr": 4.3,
+      "away_open": 4.6, "away_curr": 4.8,
+      "ou_line": 2.5, "over_curr": 1.85
+    },
+    "sentiment": {
+      "aggregate_sentiment": 0.18,
+      "recent_hours_activity": 2,
+      "headlines": [
+        { "title": "Celtic full strength for Old Firm build-up", "source": "Sky Sports", "age_label": "3h ago", "age_hours": 3.0, "sentiment_score": 0.32, "tag": "BULLISH", "link": "https://example.com/1" }
+      ]
+    }
+  },
+  {
+    "id": "psv-ajax-goals",
+    "home_team": "PSV Eindhoven",
+    "away_team": "Ajax",
+    "league_code": "ned.1",
+    "home_form": "WWWWW",
+    "away_form": "WDWWL",
+    "home_record": "13-1-1",
+    "away_record": "11-2-2",
+    "market_odds": {
+      "home_open": 1.8, "home_curr": 1.75,
+      "draw_open": 3.9, "draw_curr": 3.9,
+      "away_open": 4.2, "away_curr": 4.33,
+      "ou_line": 3.0, "over_curr": 1.72
+    },
+    "sentiment": { "aggregate_sentiment": 0.0, "recent_hours_activity": 0, "headlines": [] }
+  },
+  {
+    "id": "utrecht-groningen-btts",
+    "home_team": "FC Utrecht",
+    "away_team": "FC Groningen",
+    "league_code": "ned.1",
+    "home_form": "DWWDW",
+    "away_form": "WDLWD",
+    "home_record": "9-4-4",
+    "away_record": "7-5-5",
+    "market_odds": {
+      "home_open": 2.15, "home_curr": 2.1,
+      "draw_open": 3.6, "draw_curr": 3.6,
+      "away_open": 3.3, "away_curr": 3.4,
+      "ou_line": 2.75, "over_curr": 1.66
+    },
+    "sentiment": { "aggregate_sentiment": 0.05, "recent_hours_activity": 1, "headlines": [] }
+  },
+  {
+    "id": "porto-streak-negative-news",
+    "home_team": "FC Porto",
+    "away_team": "Liverpool",
+    "league_code": "por.1",
+    "home_form": "WWWWW",
+    "away_form": "WWWDW",
+    "home_record": "12-0-1",
+    "away_record": "11-1-2",
+    "market_odds": {
+      "home_open": 1.5, "home_curr": 1.42,
+      "draw_open": 4.6, "draw_curr": 4.6,
+      "away_open": 6.2, "away_curr": 6.5,
+      "ou_line": 2.5, "over_curr": 1.9
+    },
+    "sentiment": {
+      "aggregate_sentiment": -0.25,
+      "recent_hours_activity": 3,
+      "headlines": [
+        { "title": "Porto captain doubtful with a knock ahead of Liverpool tie", "source": "Record", "age_label": "5h ago", "age_hours": 5.0, "sentiment_score": -0.3, "tag": "CAUTION", "link": "https://example.com/2" }
+      ]
+    }
+  },
+  {
+    "id": "city-away-fade-double-chance",
+    "home_team": "Brentford",
+    "away_team": "Manchester City",
+    "league_code": "eng.1",
+    "home_form": "LWDWL",
+    "away_form": "DWWWW",
+    "home_record": "8-4-5",
+    "away_record": "11-2-3",
+    "market_odds": {
+      "home_open": 3.5, "home_curr": 3.6,
+      "draw_open": 3.5, "draw_curr": 3.5,
+      "away_open": 2.1, "away_curr": 2.05,
+      "ou_line": 2.75, "over_curr": 1.8
+    },
+    "sentiment": { "aggregate_sentiment": 0.0, "recent_hours_activity": 0, "headlines": [] }
+  },
+  {
+    "id": "feyenoord-heavy-chalk-handicap",
+    "home_team": "Willem II",
+    "away_team": "Feyenoord",
+    "league_code": "ned.1",
+    "home_form": "LLLDL",
+    "away_form": "WWWWD",
+    "home_record": "3-4-9",
+    "away_record": "12-1-3",
+    "market_odds": {
+      "home_open": 5.75, "home_curr": 5.5,
+      "draw_open": 4.5, "draw_curr": 4.5,
+      "away_open": 1.25, "away_curr": 1.22,
+      "ou_line": 3.0, "over_curr": 1.6
+    },
+    "sentiment": { "aggregate_sentiment": 0.0, "recent_hours_activity": 0, "headlines": [] }
+  },
+  {
+    "id": "nacional-millonarios-high-cards",
+    "home_team": "Atlético Nacional",
+    "away_team": "Millonarios",
+    "league_code": "col.1",
+    "home_form": "WDWWW",
+    "away_form": "WDWLD",
+    "home_record": "10-4-2",
+    "away_record": "9-5-2",
+    "market_odds": {
+      "home_open": 2.5, "home_curr": 2.6,
+      "draw_open": 3.0, "draw_curr": 3.0,
+      "away_open": 2.75, "away_curr": 2.85,
+      "ou_line": 2.25, "over_curr": 1.95
+    },
+    "sentiment": { "aggregate_sentiment": 0.1, "recent_hours_activity": 1, "headlines": [] }
+  },
+  {
+    "id": "flamengo-palmeiras-plenty-corners",
+    "home_team": "Flamengo",
+    "away_team": "Palmeiras",
+    "league_code": "bra.1",
+    "home_form": "WWWDW",
+    "away_form": "DWWDW",
+    "home_record": "12-3-1",
+    "away_record": "10-5-1",
+    "market_odds": {
+      "home_open": 2.3, "home_curr": 2.2,
+      "draw_open": 3.3, "draw_curr": 3.3,
+      "away_open": 3.2, "away_curr": 3.3,
+      "ou_line": 3.0, "over_curr": 1.6
+    },
+    "sentiment": { "aggregate_sentiment": 0.0, "recent_hours_activity": 0, "headlines": [] }
+  },
+  {
+    "id": "juventus-frosinone-no-odds",
+    "home_team": "Juventus",
+    "away_team": "Frosinone",
+    "league_code": "ita.1",
+    "home_form": "DWWDL",
+    "away_form": "LLDWL",
+    "home_record": "10-5-2",
+    "away_record": "5-6-6",
+    "market_odds": {},
+    "sentiment": { "aggregate_sentiment": 0.0, "recent_hours_activity": 0, "headlines": [] }
+  },
+  {
+    "id": "city-congestion-fade",
+    "home_team": "Manchester City",
+    "away_team": "Brentford",
+    "league_code": "eng.1",
+    "kickoff_utc": "2026-12-06T15:00:00Z",
+    "home_form": "WWWDW",
+    "away_form": "LWDLW",
+    "home_record": "11-2-3",
+    "away_record": "8-4-5",
+    "market_odds": {
+      "home_open": 1.6, "home_curr": 1.55,
+      "draw_open": 4.0, "draw_curr": 4.0,
+      "away_open": 5.2, "away_curr": 5.5,
+      "ou_line": 2.75, "over_curr": 1.85
+    },
+    "sentiment": { "aggregate_sentiment": 0.0, "recent_hours_activity": 0, "headlines": [] }
+  },
+  {
+    "id": "barcelona-streak-confluence-steam",
+    "home_team": "FC Barcelona",
+    "away_team": "Getafe",
+    "league_code": "esp.1",
+    "home_form": "WWWWW",
+    "away_form": "LDLWD",
+    "home_record": "13-1-1",
+    "away_record": "6-5-5",
+    "market_odds": {
+      "home_open": 1.35, "home_curr": 1.28,
+      "draw_open": 5.5, "draw_curr": 5.5,
+      "away_open": 8.5, "away_curr": 9.0,
+      "ou_line": 3.5, "over_curr": 1.55
+    },
+    "sentiment": { "aggregate_sentiment": 0.0, "recent_hours_activity": 0, "headlines": [] }
+  }
+]

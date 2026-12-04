@@ -47,7 +47,7 @@
         <span>•</span>
         <span>Last Pre-Stake Check: <strong id="lastUpdatedLabel" class="tabular">--</strong></span>
         <span>•</span>
-        <span>Bookies Tracked: <strong>SportyBet · 1xBet · Betway · Bet365</strong></span>
+        <span>Odds Prices: <strong>model-estimated</strong> (single market feed — verify with your bookmaker)</span>
       </div>
 
       <div class="bankroll-box">
@@ -136,15 +136,16 @@
       </div>
       <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">
         Pull live fixtures across all 20 leagues for any remaining matchweek of the 2026/27 season and rank every match matching your 7 stat edges.
+        Windows are capped at 10 days — longer ranges are trimmed automatically and flagged.
       </p>
       <div class="form-grid">
         <div class="form-field">
           <label>Start Date</label>
-          <input id="customStartDate" type="date" value="2027-01-15" class="control-input" />
+          <input id="customStartDate" type="date" value="2027-01-15" min="2026-07-01" max="2027-06-30" class="control-input" />
         </div>
         <div class="form-field">
           <label>End Date (up to 10 days)</label>
-          <input id="customEndDate" type="date" value="2027-01-21" class="control-input" />
+          <input id="customEndDate" type="date" value="2027-01-21" min="2026-07-01" max="2027-06-30" class="control-input" />
         </div>
       </div>
       <button id="runCustomWeekBtn" class="btn btn-refresh" style="width: 100%; justify-content: center;">
@@ -278,6 +279,12 @@
 
   <!-- Print-Only Booking Slip Ticket -->
   <div id="printableSlip" class="printable-slip"></div>
+
+  <footer class="site-footer">
+    StatEdge 70+ — research &amp; education tool. All probabilities and bookmaker prices are model-derived
+    estimates, not financial advice. Verify real odds and terms with your bookmaker before staking.
+    18+ / play responsibly.
+  </footer>
 
   <script src="/static/app.js"></script>
 </body>

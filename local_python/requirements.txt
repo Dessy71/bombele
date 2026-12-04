@@ -1,0 +1,4 @@
+# Local Python engine dependencies (Vercel serverless side needs none).
+aiohttp>=3.9,<4
+numpy>=1.26,<3
+scipy>=1.11,<2

@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
 data/*.db
+local_python/data/
 node_modules/
 .vercel/
 .env
+.venv/

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax-check all JS
+        run: npm run check
+
+      - name: Unit tests (Node engine + API handlers)
+        run: npm test
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install -r local_python/requirements.txt
+
+      - name: Unit tests (Python engine)
+        working-directory: local_python
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Cross-engine parity (Node vs Python)
+        run: npm run test:parity

@@ -87,6 +87,16 @@
       .replace(/"/g, "&quot;");
   }
 
+  // Only allow http(s) destinations for externally-sourced links (news headlines).
+  function safeUrl(url) {
+    try {
+      const parsed = new URL(String(url || ""), window.location.origin);
+      return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : "#";
+    } catch {
+      return "#";
+    }
+  }
+
   function formatKickoff(isoStr) {
     if (!isoStr) return "";
     try {
@@ -143,24 +153,44 @@
 
   async function init() {
     bindEvents();
-    const metaResp = await fetch("/api/weeks");
-    const meta = await metaResp.json();
-    state.weeks = meta.weeks || [];
-    state.categories = meta.categories || {};
-    state.teams = meta.teams || [];
-    state.macroLeagues = meta.macro_leagues || [];
+    try {
+      const metaResp = await fetch("/api/weeks");
+      if (!metaResp.ok) throw new Error(`/api/weeks responded ${metaResp.status}`);
+      const meta = await metaResp.json();
+      state.weeks = meta.weeks || [];
+      state.categories = meta.categories || {};
+      state.teams = meta.teams || [];
+      state.macroLeagues = meta.macro_leagues || [];
 
-    els.weekSelector.innerHTML = state.weeks
-      .map(
-        (w) =>
-          `<option value="${escapeHtml(w.week_id)}" ${
-            w.week_id === state.activeWeekId ? "selected" : ""
-          }>${escapeHtml(w.label)}</option>`
-      )
-      .join("");
+      // Keep the default selection in sync with the server-provided week list.
+      if (!state.weeks.some((w) => w.week_id === state.activeWeekId)) {
+        const live = state.weeks.find((w) => w.status === "LIVE_ACTIVE");
+        state.activeWeekId = (live || state.weeks[0] || {}).week_id || state.activeWeekId;
+      }
 
-    populateRulesModal();
-    await loadPredictions(false);
+      els.weekSelector.innerHTML = state.weeks
+        .map(
+          (w) =>
+            `<option value="${escapeHtml(w.week_id)}" ${
+              w.week_id === state.activeWeekId ? "selected" : ""
+            }>${escapeHtml(w.label)}</option>`
+        )
+        .join("");
+
+      populateRulesModal();
+      await loadPredictions(false);
+    } catch (err) {
+      console.error("StatEdge init failed:", err);
+      els.predictionsContainer.innerHTML = `<div class="empty-state">Could not load dashboard data (${escapeHtml(err.message)}). Check the API deployment, then reload the page.</div>`;
+    }
+  }
+
+  let lastFocusedEl = null;
+  function openModal(modal) {
+    lastFocusedEl = document.activeElement;
+    modal.classList.add("open");
+    const focusable = modal.querySelector("input, select, button");
+    if (focusable) focusable.focus();
   }
 
   function bindEvents() {
@@ -209,9 +239,16 @@
     });
 
     // Modals
-    els.customWeekBtn.addEventListener("click", () => els.customWeekModal.classList.add("open"));
-    els.matchLabBtn.addEventListener("click", () => els.matchLabModal.classList.add("open"));
-    els.rulesModalBtn.addEventListener("click", () => els.rulesModal.classList.add("open"));
+    els.customWeekBtn.addEventListener("click", () => openModal(els.customWeekModal));
+    els.matchLabBtn.addEventListener("click", () => openModal(els.matchLabModal));
+    els.rulesModalBtn.addEventListener("click", () => openModal(els.rulesModal));
+
+    // Escape closes any open modal.
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+      }
+    });
 
     document.querySelectorAll(".close-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -283,7 +320,9 @@
         state.expandedIds.add(state.predictions[0].event_id);
       }
 
-      els.activeDropLabel.textContent = (data.week && data.week.label) || state.activeWeekId;
+      const weekLabel = (data.week && data.week.label) || state.activeWeekId;
+      els.activeDropLabel.textContent = (data.week && data.week.window_truncated ? "⚠️ " : "") + weekLabel;
+      els.activeDropLabel.title = (data.week && data.week.window_note) || "";
       els.lastUpdatedLabel.textContent = formatTimestamp(data.last_updated_utc);
 
       const k = data.kpis || {};
@@ -291,12 +330,13 @@
       els.kpiEliteLocks.textContent = k.elite_locks_80plus ?? 0;
       els.kpiConfluenceSub.textContent = `${k.double_confluence_count ?? 0} Double-Edge Confluence matches`;
       els.kpiAvgProb.textContent = `${k.avg_win_likelihood_pct ?? 0}%`;
-      els.kpiAvgEvSub.textContent = `Avg Value Edge: +${k.avg_positive_ev_pct ?? 0}% EV vs Best Bookie`;
+      els.kpiAvgEvSub.textContent = `Avg Value Edge: +${k.avg_positive_ev_pct ?? 0}% EV vs Best Estimated Price`;
 
       const ri = state.recentIntel;
       els.kpiRecentShifts.textContent = ri.total_shifts_detected ?? 0;
       els.kpiSteamNewsSub.textContent = `${ri.steam_moves_count ?? 0} odds steam · ${ri.recent_news_alerts_count ?? 0} live news signals`;
 
+      refreshSlipFromPredictions();
       renderIntelMovers();
       renderCategoryPills();
       renderPredictions();
@@ -417,7 +457,11 @@
     const bestBook = p.odds && p.odds.best_bookmaker;
     const bookOrder = ["SportyBet", "1xBet", "Betway", "Bet365"];
 
-    const stakeCash = Math.round((state.bankroll * (p.kelly_stake_pct || 1.0)) / 100);
+    const noEdge = !(p.kelly_stake_pct > 0);
+    const stakeCash = noEdge ? 0 : Math.round((state.bankroll * p.kelly_stake_pct) / 100);
+    const stakeHtml = noEdge
+      ? `<span>Rec Stake: <span class="stake-amt" style="color:var(--amber);">No stake · no model edge</span></span>`
+      : `<span>Rec Stake: <span class="stake-amt">${escapeHtml(state.currency)}${stakeCash.toLocaleString()} (${p.kelly_stake_pct}%)</span></span>`;
 
     const bd = p.breakdown || {};
     const headlines = (p.sentiment && p.sentiment.headlines) || [];
@@ -518,9 +562,10 @@
                 .join("")}
             </div>
 
+            <div class="odds-note">Model-estimated prices — not live bookmaker quotes. Verify before staking.</div>
             <div class="ev-stake-strip tabular">
-              <span>Edge: <span class="ev-pill">${p.ev_edge_pct >= 0 ? "+" : ""}${p.ev_edge_pct.toFixed(1)}% EV</span></span>
-              <span>Rec Stake: <span class="stake-amt">${escapeHtml(state.currency)}${stakeCash.toLocaleString()} (${p.kelly_stake_pct}%)</span></span>
+              <span>Edge: <span class="ev-pill" title="Expected value vs the model-estimated best price">${p.ev_edge_pct >= 0 ? "+" : ""}${p.ev_edge_pct.toFixed(1)}% EV</span></span>
+              ${stakeHtml}
               <button
                 type="button"
                 class="btn-slip ${state.bookingSlip.some((x) => x.event_id === p.event_id) ? "in-slip" : ""}"
@@ -586,7 +631,7 @@
                           h.tag === "BULLISH" ? "delta-up" : h.tag === "CAUTION" ? "delta-down" : "delta-neutral"
                         }">${escapeHtml(h.tag)} (${h.sentiment_score >= 0 ? "+" : ""}${h.sentiment_score})</span>
                       </div>
-                      <a href="${escapeHtml(h.link)}" target="_blank" rel="noopener noreferrer" class="news-link">${escapeHtml(h.title)}</a>
+                      <a href="${escapeHtml(safeUrl(h.link))}" target="_blank" rel="noopener noreferrer" class="news-link">${escapeHtml(h.title)}</a>
                     </div>
                   `
                       )
@@ -668,6 +713,12 @@
   function populateRulesModal() {
     const cats = Object.values(state.categories || {});
     els.rulesModalContent.innerHTML = `
+      <div class="tactical-box" style="border-color: var(--amber-border, rgba(245,158,11,0.35));">
+        <strong>⚠️ Odds transparency:</strong> The SportyBet / 1xBet / Betway / Bet365 prices shown are
+        <strong>model-derived estimates</strong> anchored to a single market feed — not live bookmaker quotes.
+        EV and stake suggestions are calculated against those estimates. Verify real prices and terms with your
+        bookmaker before staking. Research/education use only · 18+ / play responsibly.
+      </div>
       <div class="tactical-box">
         <strong>How Win Likelihood (%) Is Computed:</strong><br/>
         <code>Logit(P_win) = 0.52·Logit(Season_70%+_Prior) + 0.48·Logit(Poisson/NegBin_Sim) + Confluence_Boost + Form_Momentum + Live_Sentiment_&_Steam</code>
@@ -726,16 +777,20 @@
     } else {
       const pred = state.predictions.find((p) => p.event_id === eventId);
       if (!pred) return;
+      // NOTE: prediction payloads use win_likelihood_pct and nest odds under pred.odds —
+      // reading top-level best_odds/win_probability_pct (as an earlier version did)
+      // silently wrote 1.50 / 0.0% into every slip item.
+      const predOdds = pred.odds && typeof pred.odds.best_odds === "number" ? pred.odds.best_odds : null;
       state.bookingSlip.push({
         event_id: pred.event_id,
         home_team: pred.home_team,
         away_team: pred.away_team,
         league_name: pred.league_name,
         kickoff_utc: pred.kickoff_utc,
-        recommended_market: pred.pick_selection || pred.recommended_market || "",
-        win_probability_pct: pred.win_probability_pct,
-        best_bookie: pred.best_bookie || "SportyBet",
-        best_odds: Number(pred.best_odds) || 1.5,
+        recommended_market: pred.pick_selection || "",
+        win_probability_pct: typeof pred.win_likelihood_pct === "number" ? pred.win_likelihood_pct : 0,
+        best_bookie: (pred.odds && pred.odds.best_bookmaker) || "Best Available",
+        best_odds: predOdds != null ? predOdds : 0,
         ev_edge_pct: pred.ev_edge_pct,
         stake_action: pred.stake_action,
       });
@@ -743,6 +798,39 @@
     saveBookingSlip();
     renderBookingSlip();
     renderPredictions();
+  }
+
+  // Repair slip items saved by older versions (or refreshed predictions) by
+  // re-deriving odds/probability/bookmaker from the live prediction payloads.
+  function refreshSlipFromPredictions() {
+    if (!state.bookingSlip.length || !state.predictions.length) return;
+    let changed = false;
+    for (const item of state.bookingSlip) {
+      const pred = state.predictions.find((p) => p.event_id === item.event_id);
+      if (!pred) continue;
+      const odds = pred.odds && typeof pred.odds.best_odds === "number" ? pred.odds.best_odds : null;
+      if (odds != null && Number(item.best_odds) !== odds) {
+        item.best_odds = odds;
+        changed = true;
+      }
+      if (typeof pred.win_likelihood_pct === "number" && Number(item.win_probability_pct) !== pred.win_likelihood_pct) {
+        item.win_probability_pct = pred.win_likelihood_pct;
+        changed = true;
+      }
+      const bookie = (pred.odds && pred.odds.best_bookmaker) || null;
+      if (bookie && item.best_bookie !== bookie) {
+        item.best_bookie = bookie;
+        changed = true;
+      }
+      if (pred.pick_selection && item.recommended_market !== pred.pick_selection) {
+        item.recommended_market = pred.pick_selection;
+        changed = true;
+      }
+    }
+    if (changed) {
+      saveBookingSlip();
+      renderBookingSlip();
+    }
   }
 
   function renderBookingSlip() {
@@ -826,6 +914,7 @@
         <div class="print-summary-line"><span>Potential Payout:</span><strong>${escapeHtml(state.currency)}${payout.toFixed(2)}</strong></div>
       </div>
       <div class="print-footer">Take this slip to ${escapeHtml(state.slipBookie)} to place your bet.</div>
+      <div class="print-footer" style="margin-top:4px;">Odds shown are model estimates — confirm the actual price and terms with ${escapeHtml(state.slipBookie)} before staking. 18+ / play responsibly.</div>
     `;
     window.print();
   }
@@ -842,6 +931,7 @@
           `${i + 1}. ${item.home_team} vs ${item.away_team} — ${getSlipItemPick(item)} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
       ),
       `Selections: ${state.bookingSlip.length} | Combined Odds: ${combinedOdds.toFixed(2)} | Stake: ${state.currency}${stake.toFixed(2)} | Potential Payout: ${state.currency}${payout.toFixed(2)}`,
+      `Note: odds are model estimates — verify the actual price with your bookmaker before staking.`,
     ];
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
@@ -869,7 +959,7 @@
 
   if (els.slipFab) {
     els.slipFab.addEventListener("click", () => {
-      els.bookingSlipModal.classList.add("open");
+      openModal(els.bookingSlipModal);
       renderBookingSlip();
     });
   }

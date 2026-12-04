@@ -3,11 +3,12 @@ End-to-End Weekly Prediction Drop & Live Pre-Stake Refresh Pipeline.
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Any, Optional
 import aiohttp
 
 from .knowledge_base import (
+    KB_META,
     WEEKLY_DROPS,
     STAT_CATEGORIES,
     TEAM_PROFILES,
@@ -26,16 +27,36 @@ from .snapshot_store import (
 )
 
 
-def resolve_week_window(week_id: str, custom_start: Optional[str] = None, custom_end: Optional[str] = None) -> Dict[str, str]:
+MAX_WINDOW_DAYS = 10
+
+
+def resolve_week_window(week_id: str, custom_start: Optional[str] = None, custom_end: Optional[str] = None) -> Dict[str, Any]:
     if custom_start and custom_end:
-        return {
+        try:
+            start = datetime.strptime(custom_start, "%Y-%m-%d")
+            end = datetime.strptime(custom_end, "%Y-%m-%d")
+        except (ValueError, TypeError):
+            raise ValueError("start_date and end_date must be valid YYYY-MM-DD dates.")
+        if end < start:
+            raise ValueError("end_date must be on or after start_date.")
+        truncated = False
+        max_end = start + timedelta(days=MAX_WINDOW_DAYS - 1)
+        if end > max_end:
+            end = max_end
+            truncated = True
+        start_s, end_s = start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d")
+        week: Dict[str, Any] = {
             "week_id": f"CUSTOM-{custom_start}",
-            "label": f"Custom Matchweek · {custom_start} to {custom_end}",
-            "short_label": f"{custom_start} → {custom_end}",
-            "start_date": custom_start,
-            "end_date": custom_end,
+            "label": f"Custom Matchweek · {custom_start} to {end_s}",
+            "short_label": f"{custom_start} → {end_s}",
+            "start_date": start_s,
+            "end_date": end_s,
             "status": "CUSTOM"
         }
+        if truncated:
+            week["window_truncated"] = True
+            week["window_note"] = f"Window capped at {MAX_WINDOW_DAYS} days ({start_s} → {end_s})."
+        return week
     for w in WEEKLY_DROPS:
         if w["week_id"] == week_id:
             return w
@@ -90,12 +111,14 @@ async def generate_or_refresh_week(
                 cat_id = h_prof["categories"][0]
                 focus = h_prof["canonical"]
                 opp = fx["away_team"]
-                query = f'"{focus}" "{fx["away_team"].split()[0]}"'
+                opp_first = (opp.split() or [""])[0]
+                query = f'"{focus}" "{opp_first}"'
             elif a_prof:
                 cat_id = a_prof["categories"][0]
                 focus = a_prof["canonical"]
                 opp = fx["home_team"]
-                query = f'"{focus}" "{fx["home_team"].split()[0]}"'
+                opp_first = (opp.split() or [""])[0]
+                query = f'"{focus}" "{opp_first}"'
             else:
                 cat_id = lg_macro["category"] if lg_macro else "HIGH_CARDS_LEAGUE"
                 focus = fx["home_team"]
@@ -170,6 +193,8 @@ def _format_response(
         "last_updated_utc": last_updated_utc,
         "refresh_count": max(1, refresh_count - 1),
         "was_live_refreshed": was_live_refreshed,
+        "data_as_of": KB_META["as_of"],
+        "odds_disclaimer": KB_META["disclaimer"],
         "kpis": {
             "total_ranked_picks": total,
             "elite_locks_80plus": locks_80,

@@ -8,6 +8,7 @@ import os
 from aiohttp import web
 
 from engine.knowledge_base import (
+    KB_META,
     WEEKLY_DROPS,
     STAT_CATEGORIES,
     TEAM_PROFILES,
@@ -19,7 +20,11 @@ from engine.pipeline import (
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-STATIC_DIR = os.path.join(BASE_DIR, "static")
+# The web dashboard (index.html + static/) lives at the repo root, one level above
+# local_python/ — resolve both relative to the project root, not this file.
+PROJECT_ROOT = os.path.normpath(os.path.join(BASE_DIR, ".."))
+STATIC_DIR = os.path.join(PROJECT_ROOT, "static")
+INDEX_FILE = os.path.join(PROJECT_ROOT, "index.html")
 
 
 @web.middleware
@@ -42,7 +47,7 @@ async def preview_cors_middleware(request: web.Request, handler):
 
 
 async def handle_index(request: web.Request) -> web.Response:
-    return web.FileResponse(os.path.join(STATIC_DIR, "index.html"))
+    return web.FileResponse(INDEX_FILE)
 
 
 async def handle_weeks(request: web.Request) -> web.Response:
@@ -70,39 +75,61 @@ async def handle_predictions(request: web.Request) -> web.Response:
     week_id = request.query.get("week_id", WEEKLY_DROPS[0]["week_id"])
     custom_start = request.query.get("start_date")
     custom_end = request.query.get("end_date")
-    data = await generate_or_refresh_week(
-        week_id=week_id,
-        force_refresh=False,
-        custom_start=custom_start,
-        custom_end=custom_end
-    )
+    try:
+        data = await generate_or_refresh_week(
+            week_id=week_id,
+            force_refresh=False,
+            custom_start=custom_start,
+            custom_end=custom_end
+        )
+    except ValueError as ex:
+        return web.json_response({"error": str(ex)}, status=400)
     return web.json_response(data)
 
 
 async def handle_refresh(request: web.Request) -> web.Response:
-    body = await request.json() if request.can_read_body else {}
+    if request.method != "POST":
+        return web.json_response({"error": "Method not allowed. Use POST."}, status=405)
+    try:
+        body = await request.json() if request.can_read_body else {}
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
     week_id = body.get("week_id") or WEEKLY_DROPS[0]["week_id"]
     custom_start = body.get("start_date")
     custom_end = body.get("end_date")
-    data = await generate_or_refresh_week(
-        week_id=week_id,
-        force_refresh=True,
-        custom_start=custom_start,
-        custom_end=custom_end
-    )
+    try:
+        data = await generate_or_refresh_week(
+            week_id=week_id,
+            force_refresh=True,
+            custom_start=custom_start,
+            custom_end=custom_end
+        )
+    except ValueError as ex:
+        return web.json_response({"error": str(ex)}, status=400)
     return web.json_response(data)
 
 
 async def handle_custom_predict(request: web.Request) -> web.Response:
-    body = await request.json()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    if not (body.get("home_team") or "").strip() or not (body.get("away_team") or "").strip():
+        return web.json_response({"error": "home_team and away_team are required."}, status=400)
     pred = await evaluate_custom_match(body)
     return web.json_response({"prediction": pred})
 
 
 async def handle_methodology(request: web.Request) -> web.Response:
     return web.json_response({
-        "model_name": "StatEdge 70+ Bayesian-Poisson Ensemble v2.6",
-        "season": "2026/27",
+        "model_name": KB_META["model_name"],
+        "season": KB_META["season"],
+        "data_as_of": KB_META["as_of"],
+        "odds_disclaimer": KB_META["disclaimer"],
         "components": [
             {
                 "name": "Empirical 70%+ Stat Prior (52% Log-Odds Weight)",
@@ -118,7 +145,11 @@ async def handle_methodology(request: web.Request) -> web.Response:
             },
             {
                 "name": "Live Pre-Stake News Sentiment & Market Steam",
-                "detail": "Queries live sports news RSS feeds and compares opening vs current bookmaker lines across SportyBet, 1xBet, Betway, and Bet365 to catch injury leaks, UCL rotation, and sharp money inflow."
+                "detail": "Queries live sports news RSS feeds and compares opening vs current odds from a single market feed to catch injury leaks, UCL rotation, and sharp money inflow."
+            },
+            {
+                "name": "Bookmaker Prices (MODEL-ESTIMATED)",
+                "detail": "The four 'bookmaker' prices shown in the UI are model-derived estimates anchored to that single feed — not live quotes from SportyBet, 1xBet, Betway or Bet365. Always verify real prices before staking."
             }
         ]
     })
