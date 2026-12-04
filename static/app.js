@@ -18,6 +18,9 @@
     expandedIds: new Set(),
     intelOpen: true,
     justRefreshed: false,
+    bookingSlip: [],
+    slipBookie: "SportyBet",
+    slipStake: 50,
   };
 
   const els = {
@@ -59,6 +62,21 @@
     rulesModalBtn: document.getElementById("rulesModalBtn"),
     rulesModal: document.getElementById("rulesModal"),
     rulesModalContent: document.getElementById("rulesModalContent"),
+    slipFab: document.getElementById("slipFab"),
+    slipFabCount: document.getElementById("slipFabCount"),
+    slipFabOdds: document.getElementById("slipFabOdds"),
+    bookingSlipModal: document.getElementById("bookingSlipModal"),
+    slipBookieSelect: document.getElementById("slipBookieSelect"),
+    slipStakeInput: document.getElementById("slipStakeInput"),
+    slipCurrencyLabel: document.getElementById("slipCurrencyLabel"),
+    slipItemsList: document.getElementById("slipItemsList"),
+    slipTotalSelections: document.getElementById("slipTotalSelections"),
+    slipCombinedOdds: document.getElementById("slipCombinedOdds"),
+    slipPotentialPayout: document.getElementById("slipPotentialPayout"),
+    clearSlipBtn: document.getElementById("clearSlipBtn"),
+    copySlipBtn: document.getElementById("copySlipBtn"),
+    printSlipBtn: document.getElementById("printSlipBtn"),
+    printableSlip: document.getElementById("printableSlip"),
   };
 
   function escapeHtml(str) {
@@ -503,6 +521,11 @@
             <div class="ev-stake-strip tabular">
               <span>Edge: <span class="ev-pill">${p.ev_edge_pct >= 0 ? "+" : ""}${p.ev_edge_pct.toFixed(1)}% EV</span></span>
               <span>Rec Stake: <span class="stake-amt">${escapeHtml(state.currency)}${stakeCash.toLocaleString()} (${p.kelly_stake_pct}%)</span></span>
+              <button
+                type="button"
+                class="btn-slip ${state.bookingSlip.some((x) => x.event_id === p.event_id) ? "in-slip" : ""}"
+                data-slip-id="${escapeHtml(p.event_id)}"
+              >${state.bookingSlip.some((x) => x.event_id === p.event_id) ? "✓ In Slip" : "+ Add to Slip"}</button>
             </div>
           </div>
         </div>
@@ -667,5 +690,204 @@
     `;
   }
 
+  function loadBookingSlip() {
+    try {
+      const raw = localStorage.getItem("statedge_booking_slip");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) state.bookingSlip = parsed;
+      }
+    } catch {}
+    renderBookingSlip();
+  }
+
+  function saveBookingSlip() {
+    try {
+      localStorage.setItem("statedge_booking_slip", JSON.stringify(state.bookingSlip));
+    } catch {}
+  }
+
+  function getSlipCombinedOdds() {
+    if (!state.bookingSlip.length) return 1;
+    return state.bookingSlip.reduce((acc, item) => acc * (Number(item.best_odds) || 1), 1);
+  }
+
+  function toggleSlipItem(eventId) {
+    const existingIdx = state.bookingSlip.findIndex((x) => x.event_id === eventId);
+    if (existingIdx >= 0) {
+      state.bookingSlip.splice(existingIdx, 1);
+    } else {
+      const pred = state.predictions.find((p) => p.event_id === eventId);
+      if (!pred) return;
+      state.bookingSlip.push({
+        event_id: pred.event_id,
+        home_team: pred.home_team,
+        away_team: pred.away_team,
+        league_name: pred.league_name,
+        kickoff_utc: pred.kickoff_utc,
+        recommended_market: pred.recommended_market,
+        win_probability_pct: pred.win_probability_pct,
+        best_bookie: pred.best_bookie || "SportyBet",
+        best_odds: Number(pred.best_odds) || 1.5,
+        ev_edge_pct: pred.ev_edge_pct,
+        stake_action: pred.stake_action,
+      });
+    }
+    saveBookingSlip();
+    renderBookingSlip();
+    renderPredictions();
+  }
+
+  function renderBookingSlip() {
+    const count = state.bookingSlip.length;
+    const combinedOdds = getSlipCombinedOdds();
+    const stake = Number(state.slipStake) || 0;
+    const payout = stake * combinedOdds;
+
+    if (els.slipFabCount) els.slipFabCount.textContent = String(count);
+    if (els.slipFabOdds) els.slipFabOdds.textContent = `${combinedOdds.toFixed(2)}x`;
+    if (els.slipCurrencyLabel) els.slipCurrencyLabel.textContent = state.currency;
+    if (els.slipTotalSelections) els.slipTotalSelections.textContent = String(count);
+    if (els.slipCombinedOdds) els.slipCombinedOdds.textContent = combinedOdds.toFixed(2);
+    if (els.slipPotentialPayout) {
+      els.slipPotentialPayout.textContent = `${state.currency}${payout.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+    }
+
+    if (!els.slipItemsList) return;
+    if (!count) {
+      els.slipItemsList.innerHTML = `<div class="empty-state" style="padding:24px 16px;">No picks in your booking slip yet. Click <strong>+ Add to Slip</strong> on any prediction card.</div>`;
+      return;
+    }
+
+    els.slipItemsList.innerHTML = state.bookingSlip
+      .map(
+        (item) => `
+        <div class="slip-item">
+          <div class="slip-item-main">
+            <div class="slip-item-match">${escapeHtml(item.home_team)} vs ${escapeHtml(item.away_team)}</div>
+            <div class="slip-item-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))}</div>
+            <div class="slip-item-pick">${escapeHtml(item.recommended_market)} (${item.win_probability_pct.toFixed(1)}% Model)</div>
+          </div>
+          <div class="slip-item-right">
+            <span class="slip-item-odds tabular">${Number(item.best_odds).toFixed(2)}</span>
+            <button type="button" class="slip-remove-btn" data-remove-slip="${escapeHtml(item.event_id)}" title="Remove">&times;</button>
+          </div>
+        </div>
+      `
+      )
+      .join("");
+  }
+
+  function printBookingSlip() {
+    if (!state.bookingSlip.length) {
+      alert("Add at least one prediction to your booking slip before printing.");
+      return;
+    }
+    const combinedOdds = getSlipCombinedOdds();
+    const stake = Number(state.slipStake) || 0;
+    const payout = stake * combinedOdds;
+    const slipRef = `SE70-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    const nowStr = new Date().toLocaleString("en-GB", { timeZone: "UTC" }) + " UTC";
+
+    els.printableSlip.innerHTML = `
+      <div class="print-header">
+        <div class="print-title">STATEDGE 70+ BOOKING SLIP</div>
+        <div class="print-sub">Bookmaker: <strong>${escapeHtml(state.slipBookie)}</strong> · Ref: ${slipRef}</div>
+        <div class="print-sub">Generated: ${escapeHtml(nowStr)}</div>
+      </div>
+      ${state.bookingSlip
+        .map(
+          (item, i) => `
+          <div class="print-row">
+            <div class="print-row-top">
+              <span>${i + 1}. ${escapeHtml(item.home_team)} vs ${escapeHtml(item.away_team)}</span>
+              <span>@${Number(item.best_odds).toFixed(2)}</span>
+            </div>
+            <div class="print-row-pick">Pick: ${escapeHtml(item.recommended_market)}</div>
+            <div class="print-row-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))} · Model: ${item.win_probability_pct.toFixed(1)}%</div>
+          </div>
+        `
+        )
+        .join("")}
+      <div class="print-summary">
+        <div class="print-summary-line"><span>Selections:</span><strong>${state.bookingSlip.length}</strong></div>
+        <div class="print-summary-line"><span>Combined Odds:</span><strong>${combinedOdds.toFixed(2)}</strong></div>
+        <div class="print-summary-line"><span>Total Stake:</span><strong>${escapeHtml(state.currency)}${stake.toFixed(2)}</strong></div>
+        <div class="print-summary-line"><span>Potential Payout:</span><strong>${escapeHtml(state.currency)}${payout.toFixed(2)}</strong></div>
+      </div>
+      <div class="print-footer">Take this slip to ${escapeHtml(state.slipBookie)} to place your bet.</div>
+    `;
+    window.print();
+  }
+
+  async function copyBookingSlip() {
+    if (!state.bookingSlip.length) return;
+    const combinedOdds = getSlipCombinedOdds();
+    const stake = Number(state.slipStake) || 0;
+    const payout = stake * combinedOdds;
+    const lines = [
+      `StatEdge 70+ Booking Slip (${state.slipBookie})`,
+      ...state.bookingSlip.map(
+        (item, i) =>
+          `${i + 1}. ${item.home_team} vs ${item.away_team} — ${item.recommended_market} @ ${Number(item.best_odds).toFixed(2)} (${item.win_probability_pct.toFixed(1)}%)`
+      ),
+      `Selections: ${state.bookingSlip.length} | Combined Odds: ${combinedOdds.toFixed(2)} | Stake: ${state.currency}${stake.toFixed(2)} | Potential Payout: ${state.currency}${payout.toFixed(2)}`,
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      const orig = els.copySlipBtn.textContent;
+      els.copySlipBtn.textContent = "✓ Copied!";
+      setTimeout(() => {
+        els.copySlipBtn.textContent = orig;
+      }, 1500);
+    } catch {}
+  }
+
+  document.addEventListener("click", (e) => {
+    const addBtn = e.target.closest("[data-slip-id]");
+    if (addBtn) {
+      e.stopPropagation();
+      toggleSlipItem(addBtn.getAttribute("data-slip-id"));
+      return;
+    }
+    const remBtn = e.target.closest("[data-remove-slip]");
+    if (remBtn) {
+      toggleSlipItem(remBtn.getAttribute("data-remove-slip"));
+      return;
+    }
+  });
+
+  if (els.slipFab) {
+    els.slipFab.addEventListener("click", () => {
+      renderBookingSlip();
+      els.bookingSlipModal.classList.add("open");
+    });
+  }
+  if (els.slipBookieSelect) {
+    els.slipBookieSelect.addEventListener("change", (e) => {
+      state.slipBookie = e.target.value;
+    });
+  }
+  if (els.slipStakeInput) {
+    els.slipStakeInput.addEventListener("input", (e) => {
+      state.slipStake = Math.max(0, Number(e.target.value) || 0);
+      renderBookingSlip();
+    });
+  }
+  if (els.clearSlipBtn) {
+    els.clearSlipBtn.addEventListener("click", () => {
+      state.bookingSlip = [];
+      saveBookingSlip();
+      renderBookingSlip();
+      renderPredictions();
+    });
+  }
+  if (els.copySlipBtn) els.copySlipBtn.addEventListener("click", copyBookingSlip);
+  if (els.printSlipBtn) els.printSlipBtn.addEventListener("click", printBookingSlip);
+
+  loadBookingSlip();
   init();
 })();

@@ -1054,3 +1054,256 @@ body {
   text-align: center;
   color: var(--text-secondary);
 }
+
+/* Booking Slip (SportyBet-style) */
+.btn-slip {
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--sky);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-slip:hover {
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.btn-slip.in-slip {
+  background: rgba(16, 185, 129, 0.18);
+  color: var(--emerald);
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+.slip-fab {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(135deg, #0ea5e9, #10b981);
+  color: #03131d;
+  border: none;
+  border-radius: 999px;
+  padding: 12px 18px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.slip-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.slip-fab-count {
+  background: #03131d;
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.slip-fab-odds {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.slip-modal-card {
+  max-width: 560px;
+}
+
+.slip-toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.slip-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: 14px;
+}
+
+.slip-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-elevated, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.slip-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.slip-item-match {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.slip-item-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.slip-item-pick {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--emerald);
+}
+
+.slip-item-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.slip-item-odds {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--sky);
+}
+
+.slip-remove-btn {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.slip-remove-btn:hover {
+  color: var(--rose, #f43f5e);
+  border-color: var(--rose, #f43f5e);
+}
+
+.slip-summary-box {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.slip-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.slip-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.printable-slip {
+  display: none;
+}
+
+@media print {
+  body > *:not(#printableSlip) {
+    display: none !important;
+  }
+
+  #printableSlip {
+    display: block !important;
+    font-family: "Courier New", Courier, monospace;
+    color: #000;
+    background: #fff;
+    padding: 16px;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  .print-header {
+    text-align: center;
+    border-bottom: 2px dashed #000;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+
+  .print-title {
+    font-size: 18px;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+
+  .print-sub {
+    font-size: 11px;
+    color: #333;
+  }
+
+  .print-row {
+    border-bottom: 1px dashed #999;
+    padding: 8px 0;
+    font-size: 12px;
+  }
+
+  .print-row-top {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 700;
+  }
+
+  .print-row-pick {
+    margin-top: 2px;
+    font-weight: 700;
+  }
+
+  .print-row-meta {
+    font-size: 11px;
+    color: #444;
+  }
+
+  .print-summary {
+    border-top: 2px dashed #000;
+    margin-top: 12px;
+    padding-top: 10px;
+    font-size: 13px;
+  }
+
+  .print-summary-line {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .print-footer {
+    text-align: center;
+    margin-top: 14px;
+    font-size: 11px;
+    color: #444;
+  }
+}
