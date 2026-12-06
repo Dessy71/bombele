@@ -5,4 +5,6 @@ local_python/data/
 node_modules/
 .vercel/
 .env
+.env.*
+!.env.example
 .venv/

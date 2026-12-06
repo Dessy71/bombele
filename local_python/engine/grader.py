@@ -426,7 +426,7 @@ async def grade_week(
                 "graded_at": now_iso,
             }
             upsert_graded_result(row)
-            upsert_graded_match({
+            match_row = {
                 "event_id": eid,
                 "week_id": wid,
                 "match_date": (match.get("kickoff_utc") or "")[:10],
@@ -445,10 +445,24 @@ async def grade_week(
                 "total_reds": stats.get("total_reds"),
                 "match_source": match_source,
                 "graded_at": now_iso,
-            })
-            return {"pred": pred, "status": "graded", "row": row}
+            }
+            upsert_graded_match(match_row)
+            return {"pred": pred, "status": "graded", "row": row, "match_row": match_row}
 
         results = await asyncio.gather(*[_grade_one(p) for p in predictions])
+
+    # Best-effort mirror of graded verdicts to Supabase (never blocks grading).
+    try:
+        from engine import supabase_mirror
+
+        graded_results = [r["row"] for r in results if r["status"] == "graded"]
+        graded_matches: Dict[str, Dict[str, Any]] = {}
+        for r in results:
+            if r["status"] == "graded" and r.get("match_row"):
+                graded_matches.setdefault(r["match_row"]["event_id"], r["match_row"])
+        supabase_mirror.mirror_graded(graded_results, list(graded_matches.values()))
+    except Exception as exc:
+        print(f"[supabase] mirror_graded failed (non-fatal): {exc}")
 
     finished_count = sum(1 for r in results if r["status"] == "graded")
     graded_rows = [r["row"] for r in results if r["status"] == "graded"]

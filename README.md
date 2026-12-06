@@ -40,11 +40,15 @@ bombele/
 │   ├── predictions.js             # GET  /api/predictions    → ranked weekly predictions
 │   ├── refresh.js                 # POST /api/refresh        → force live re-crawl + deltas
 │   ├── custom-predict.js          # POST /api/custom-predict → on-demand Match Lab scorer
+│   ├── grade.js                   # POST /api/grade          → serverless self-grading (Supabase)
+│   ├── results.js                 # GET  /api/results         → per-pick verdicts (Supabase)
 │   ├── calibration.js             # GET  /api/calibration    → committed self-grading overlay summary
 │   └── methodology.js             # GET  /api/methodology    → model weights & disclosures
 ├── lib/
 │   ├── quantEngine.js             # Core Bayesian + Poisson/NegBin + ESPN/RSS engine (Node)
 │   ├── calibration.js             # Self-grading overlay loader + shrinkage blends (mirror of engine/calibration.py)
+│   ├── grading.js                # Post-match grader core (ESPN fetch + HIT/MISS/VOID rules)
+│   ├── supabaseStore.js           # Optional Supabase persistence (PostgREST, zero npm deps)
 │   ├── params.js                  # Date-window validation (10-day cap, strict 400s)
 │   ├── rateLimit.js               # Best-effort per-instance sliding-window limiter
 │   └── http.js                    # Shared CORS / error helpers (no internal leakage)
@@ -55,6 +59,7 @@ bombele/
 ├── test/                          # node:test unit + API-handler tests
 │   ├── quantEngine.test.js
 │   ├── api-handlers.test.js
+│   ├── supabase-grading.test.js   # Offline Supabase-store + grader + handler tests
 │   ├── lib.test.js
 │   └── fixtures/parity_cases.json # Shared fixtures for the parity harness
 ├── local_python/                  # Optional standalone Python server (same model)
@@ -64,6 +69,7 @@ bombele/
 │   ├── data/                      # SQLite snapshots (gitignored)
 │   ├── tests/                     # unittest suite incl. grader + Python parity side
 │   └── engine/                    # Python port of the quant engine (+ grader/calibration)
+│       └── supabase_mirror.py     # Optional Supabase mirror (stdlib urllib, no deps)
 ├── .github/workflows/ci.yml       # CI: syntax check, both test suites, parity gate
 ├── vercel.json                    # Serverless config (api maxDuration: 60s)
 └── package.json                   # Node >=20 runtime; zero dependencies
@@ -128,29 +134,67 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
 Once a match finishes, the engine can grade its own prediction and fold the result back
 into future drops. The pieces:
 
-- **`POST /api/grade` (Python server)** — resolves the drop window, pulls finished fixtures
+- **`POST /api/grade` (both hosts)** — resolves the drop window, pulls finished fixtures
   across all tracked leagues from ESPN's scoreboard, matches stored predictions
   (Opening Drop preferred) to finished events — with fuzzy team matching for the static
   supplemental fixtures — then pulls each match's stat line (corners, cards via ESPN's
-  summary endpoint) and writes HIT / MISS / VOID verdicts to SQLite (`graded_results` /
-  `graded_matches` tables). Best-effort: unreachable ESPN or missing stats yields VOID,
+  summary endpoint) and writes HIT / MISS / VOID verdicts. On the Python server the
+  verdicts land in SQLite (`graded_results` / `graded_matches`); on Vercel they land in
+  Supabase (see below). Best-effort: unreachable ESPN or missing stats yields VOID,
   never a fake grade. CLI equivalent: `npm run grade -- --week 2026-W49`
   (or `python local_python/grade_results.py --week 2026-W49`).
 - **`GET /api/results?week_id=`** — graded verdicts (per pick: score, corners, cards,
-  predicted probability, hit/miss/void) plus per-category aggregates and the calibration state.
+  predicted probability, hit/miss/void) plus per-category aggregates and the calibration
+  state. On Vercel it reads Supabase; on the Python server it reads SQLite.
 - **Feedback loop.** `data/model_calibration.json` aggregates: per-category decided
   hit rates, per-league average corners/cards, per-researched-team corners-for. Both
   engines shrink-blend these into the model at load time with the research data as the
   prior (n0 = 8 category/league, n0 = 6 team; minimum samples 3/3/4; capped to sane
   ranges). A single result moves nothing — sustained drift moves everything.
   `breakdown.calibration_note` in each prediction explains any applied adjustment.
-- **Propagation to Vercel.** The grader runs where ESPN is reachable (your machine /
-  Python server). Commit the regenerated `data/model_calibration.json`; the next deploy
-  serves it via `GET /api/calibration` and both engines apply it automatically.
 - **Voids.** Score-based markets (goals, BTTS, streak wins, fades) grade from the final
   score alone; corners/cards markets grade VOID with `stats_unavailable` if ESPN does not
   publish the line. Supplemental fixtures with no identifiable ESPN event grade VOID too.
   Every HIT/MISS is retained for the per-category track record.
+
+### Supabase persistence (optional, powers Vercel self-grading)
+
+The committed `data/model_calibration.json` overlay is the *only* calibration channel when
+nothing is configured — serverless cannot rewrite it at run time. To make track records
+and verdicts global (shared by the Vercel deployment and any number of Python servers),
+point both at a dedicated Supabase project:
+
+1. Create a **separate** project (this repo uses `statedge-tracker`, ref
+   `pfuzxrgkzpojultsjbiw`, eu-west-1) — do not reuse a project that carries other data.
+2. Create the three tables (migration `statedge_grading_tables`):
+   - `statedge_predictions` — PK (`week_id`, `snapshot_type`, `event_id`, `pick_key`); full prediction payload as `jsonb`. Prediction drops are upserted on every generation.
+   - `statedge_graded_results` — PK (`event_id`, `pick_key`); per-pick verdicts incl. `hit` (1/0/NULL=void), `void_reason`, `predicted_prob`, stat lines, `graded_at`.
+   - `statedge_graded_matches` — PK (`event_id`); per-match final score + corners/cards lines.
+   All three have **RLS enabled with no policies**, so only the server-side service-role key can read/write.
+3. Set two env vars on the Vercel project (Production + Preview), marked **Sensitive**:
+   - `STATEDGE_SUPABASE_URL=https://<project-ref>.supabase.co`
+   - `STATEDGE_SUPABASE_SERVICE_ROLE_KEY=<service-role JWT>` — serverless only; never commit it, never ship it to the client.
+   The Python server reads the same two vars from its environment (see `local_python/engine/supabase_mirror.py`).
+
+What this enables:
+
+- **Vercel self-grading.** `POST /api/grade` on the deployment resolves the drop from
+  Supabase (preferred snapshot: `OPENING_DROP`), crawls ESPN for finished fixtures, grades
+  with the same rules as the Python grader, upserts verdicts to Supabase and reports the
+  run (graded/hits/misses/voids). Requires ESPN to be reachable from Vercel's network.
+- **Global per-pick track record.** `GET /api/results?week_id=` serves the verdicts with a
+  per-category summary, so every visitor sees the same record. With Supabase unconfigured
+  it returns 200 with an empty row set + the committed calibration summary (the dashboard
+  falls back to `/api/calibration` automatically).
+- **Dual-write from Python.** The Python server mirrors prediction snapshots and graded
+  verdicts into the same tables (best-effort — SQLite stays the source of truth locally).
+
+Call it once per finished matchweek: open the dashboard → *Grade Completed Games*, or
+`curl -X POST https://<your-deployment>/api/grade -H 'Content-Type: application/json' -d '{"week_id":"2026-W49"}'`.
+Then `GET /api/results?week_id=2026-W49` lists every verdict. Note the Vercel grader stores
+verdicts in Supabase but **cannot** rewrite the committed calibration overlay — run
+`npm run grade` on the Python side and commit the regenerated `data/model_calibration.json`
+when you want the engine to re-weight future drops.
 
 ## API
 
@@ -161,8 +205,8 @@ into future drops. The pieces:
 | `/api/refresh` | POST | Forces a live re-crawl; rate-limited (6/min per client); 405 on other methods |
 | `/api/custom-predict` | POST | `{home_team, away_team, league_code?, custom_odds?}`; validated inputs |
 | `/api/methodology` | GET | Model weights + explicit estimated-odds disclosure |
-| `/api/grade` | POST | *(Python server)* grade finished matches into `graded_results` + rebuild calibration; 405 otherwise |
-| `/api/results` | GET | *(Python server)* graded verdicts + per-category track record + calibration summary |
+| `/api/grade` | POST | Grade finished matches → SQLite (Python) / Supabase (Vercel); 405 otherwise |
+| `/api/results` | GET | Graded verdicts + per-category track record + calibration summary (SQLite or Supabase) |
 | `/api/calibration` | GET | *(Vercel)* committed `data/model_calibration.json` summary (no per-pick rows) |
 
 Rate limits are per warm instance (best-effort cost guards, not a security boundary);
@@ -179,8 +223,12 @@ error responses never leak internals.
 - Grading needs network access to ESPN at run time; ESPN's corners/cards coverage varies
   by league, so those markets may grade VOID where stats are unpublished. Supplemental
   fixtures can only grade when matchable to a finished ESPN event.
-- The calibration overlay only affects future predictions as committed — serverless never
-  regrades on its own; commit `data/model_calibration.json` after running the grader.
+- The calibration overlay only affects future predictions as committed — the Vercel grader
+  stores verdicts in Supabase but cannot rewrite the overlay at run time; commit
+  `data/model_calibration.json` after running the grader (locally or anywhere reachable).
+- Supabase mirroring is best-effort everywhere: when the project is unconfigured or
+  unreachable, generation and grading proceed normally (Python keeps SQLite; Vercel grades
+  become a no-op with a `source: "unconfigured"` note).
 
 ## License
 

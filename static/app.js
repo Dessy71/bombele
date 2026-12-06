@@ -390,7 +390,7 @@
       renderResults(data);
     } catch (err) {
       els.resultsChipCount.textContent = "Not available here";
-      els.resultsBody.innerHTML = `<div class="results-empty">Results &amp; calibration telemetry are available on the self-hosted Python server (<code>local_python/server.py</code> — <code>POST /api/grade</code>). On this static deployment only the committed calibration summary is offered.</div>`;
+      els.resultsBody.innerHTML = `<div class="results-empty">Results &amp; calibration telemetry are served from Supabase on this deployment (<code>POST /api/grade</code>, then this panel fills in). If you self-host, run <code>local_python/server.py</code> instead — both mirror the same store.</div>`;
     }
   }
 
@@ -486,7 +486,7 @@
       })
       .join("");
     els.resultsBody.innerHTML =
-      `<div class="results-cal-note">Committed calibration overlay (<code>data/model_calibration.json</code>${cal.as_of ? ` · updated ${escapeHtml(formatTimestamp(cal.as_of))}` : ""}). It already shapes every price on this site — per-pick verdicts are stored on the self-hosted server.</div>` +
+      `<div class="results-cal-note">Committed calibration overlay (<code>data/model_calibration.json</code>${cal.as_of ? ` · updated ${escapeHtml(formatTimestamp(cal.as_of))}` : ""}). It already shapes every price on this site — per-pick verdicts are stored in Supabase once games are graded (<code>POST /api/grade</code>).</div>` +
       (catBits ? `<div class="results-chip-row">${catBits}</div>` : `<div class="results-empty">No graded data committed yet. Grade matches on the self-hosted server, then commit the regenerated <code>data/model_calibration.json</code>.</div>`);
   }
 
