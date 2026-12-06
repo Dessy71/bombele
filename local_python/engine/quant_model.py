@@ -15,10 +15,13 @@ from typing import Dict, List, Any, Optional, Tuple
 import numpy as np
 from scipy.stats import poisson, nbinom
 
+from .calibration import load_calibration, category_prior, league_mean, team_mean
 from .knowledge_base import (
     STAT_CATEGORIES,
     EUROPEAN_CONGESTION_ALERTS,
 )
+
+_MODEL_CALIBRATION = load_calibration()
 
 
 def _logit(p: float) -> float:
@@ -267,7 +270,11 @@ def evaluate_fixture_prediction(
             steam_pct = round(diff, 3)
 
     # --- QUANTITATIVE SIMULATION BY CATEGORY ---
-    prior_prob = float(prof.get("season_hit_rate", cat_meta["baseline_hit_rate"]))
+    _prior_base = float(prof.get("season_hit_rate", cat_meta["baseline_hit_rate"]))
+    prior_prob, _prior_note = category_prior(_prior_base, cat_id, _MODEL_CALIBRATION)
+    cal_notes: List[str] = []
+    if _prior_note:
+        cal_notes.append(_prior_note)
     anchor_odds: Optional[float] = None
     fair_mkt_prob: float = prior_prob - 0.06
     trap_warning: Optional[str] = None
@@ -278,7 +285,10 @@ def evaluate_fixture_prediction(
         opp_team = a_team if is_home else h_team
         venue_mult = 1.09 if is_home else 0.94
         lg_corner_boost = 1.05 if fixture["league_code"] in ("sco.1", "eng.3", "ger.2", "bra.1") else 1.00
-        mu_corners = prof["corners_for_avg"] * venue_mult * lg_corner_boost
+        _team_mu, _team_note = team_mean(float(prof["corners_for_avg"]), prof["canonical"], _MODEL_CALIBRATION)
+        mu_corners = _team_mu * venue_mult * lg_corner_boost
+        if _team_note:
+            cal_notes.append(_team_note)
         sim_prob = _negbin_prob_at_least(5, mu_corners, alpha=0.18)
         pick_selection = f"{focus_team} Over 4.5 Team Corners (5+)"
         pick_short = f"{prof['canonical']} 5+ Corners"
@@ -408,7 +418,10 @@ def evaluate_fixture_prediction(
     elif cat_id == "HIGH_CARDS_LEAGUE":
         focus_team = h_team
         opp_team = a_team
-        base_cards = float(prof["avg_cards_per_game"])
+        _league_cards, _lc_note = league_mean(float(prof["avg_cards_per_game"]), fixture["league_code"], "cards", _MODEL_CALIBRATION)
+        base_cards = _league_cards
+        if _lc_note:
+            cal_notes.append(_lc_note)
         # Check derby / knockout intensity
         match_str = f"{h_team} {a_team}".lower()
         derby_boost = 0.45 if any(
@@ -429,7 +442,10 @@ def evaluate_fixture_prediction(
     else:  # PLENTY_CORNERS_LEAGUE
         focus_team = h_team
         opp_team = a_team
-        mu_corners = float(prof["avg_corners_per_game"])
+        _league_corners, _lcr_note = league_mean(float(prof["avg_corners_per_game"]), fixture["league_code"], "corners", _MODEL_CALIBRATION)
+        mu_corners = _league_corners
+        if _lcr_note:
+            cal_notes.append(_lcr_note)
         if float(m_odds.get("ou_line") or 2.5) >= 3.0:
             mu_corners += 0.45
         sim_prob = _negbin_prob_at_least(10, mu_corners, alpha=0.12)
@@ -585,6 +601,7 @@ def evaluate_fixture_prediction(
             "tactical_note": prof.get("tactical_note", ""),
             "congestion_note": congestion_note,
             "steam_note": steam_note,
+            "calibration_note": "; ".join(cal_notes) if cal_notes else None,
         },
         "sentiment": {
             "score": sent_score,

@@ -99,6 +99,22 @@
       <div class="intel-body" id="intelMoversGrid"></div>
     </section>
 
+    <!-- Results & Model Calibration Panel (post-match self-grading) -->
+    <section class="intel-panel results-panel" id="resultsPanel">
+      <div class="intel-header" id="resultsToggleHeader">
+        <div class="intel-title-group">
+          <span style="font-size: 16px;">🎯</span>
+          <span class="intel-title">Results &amp; Model Calibration (Post-Match Self-Grading)</span>
+          <span class="intel-chip tabular" id="resultsChipCount">Awaiting graded matches</span>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button id="gradeBtn" class="btn btn-secondary btn-small" title="Pull finished-match results from ESPN and grade this week's stored predictions">Grade Completed Games</button>
+          <span id="resultsToggleCaret" style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">Hide ▲</span>
+        </div>
+      </div>
+      <div class="intel-body" id="resultsBody"></div>
+    </section>
+
     <!-- Category & Threshold Filter Toolbar -->
     <section class="filter-bar">
       <div class="category-pills" id="categoryPills"></div>

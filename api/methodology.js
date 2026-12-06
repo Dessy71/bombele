@@ -37,6 +37,11 @@ module.exports = async function handler(req, res) {
           detail:
             "The four 'bookmaker' prices shown in the UI are model-derived estimates anchored to that single feed — not live quotes from SportyBet, 1xBet, Betway or Bet365. Always verify real prices before staking.",
         },
+        {
+          name: "Self-Grading & Calibration Feedback Loop",
+          detail:
+            "After matches finish, the self-hosted grader pulls the score line and final stats (corners/cards) from ESPN, grades every stored prediction (HIT / MISS / VOID), and shrink-blends observations into data/model_calibration.json, which both engines load at startup (n0=8 category/league, n0=6 team, min n=3/4). Per-pick verdicts are served by the Python server's /api/results; Vercel serves the shared calibration summary at /api/calibration.",
+        },
       ],
     });
   } catch (err) {

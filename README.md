@@ -26,10 +26,12 @@ a pre-stake delta monitor, and a printable booking slip with Quarter-Kelly stake
 bombele/
 ├── index.html                     # Dashboard entry point (Vercel static root)
 ├── data/
-│   └── knowledge_base.json        # ★ SINGLE SOURCE OF TRUTH for all research data
-│                                  #   (categories, team & league profiles, weekly drops,
-│                                  #   supplemental fixtures, congestion alerts, rivalry
-│                                  #   keywords, sentiment lexicons) + provenance meta
+│   ├── knowledge_base.json        # ★ SINGLE SOURCE OF TRUTH for all research data
+│   │                              #   (categories, team & league profiles, weekly drops,
+│   │                              #   supplemental fixtures, congestion alerts, rivalry
+│   │                              #   keywords, sentiment lexicons) + provenance meta
+│   └── model_calibration.json     # ★ Self-grading overlay (HIT/MISS aggregates) written
+│                                  #   by the Python grader; shrink-blended into both engines
 ├── static/
 │   ├── styles.css                 # Quantitative trading-terminal stylesheet
 │   └── app.js                     # Frontend state, filters, Kelly calculator, slip UI
@@ -38,9 +40,11 @@ bombele/
 │   ├── predictions.js             # GET  /api/predictions    → ranked weekly predictions
 │   ├── refresh.js                 # POST /api/refresh        → force live re-crawl + deltas
 │   ├── custom-predict.js          # POST /api/custom-predict → on-demand Match Lab scorer
+│   ├── calibration.js             # GET  /api/calibration    → committed self-grading overlay summary
 │   └── methodology.js             # GET  /api/methodology    → model weights & disclosures
 ├── lib/
 │   ├── quantEngine.js             # Core Bayesian + Poisson/NegBin + ESPN/RSS engine (Node)
+│   ├── calibration.js             # Self-grading overlay loader + shrinkage blends (mirror of engine/calibration.py)
 │   ├── params.js                  # Date-window validation (10-day cap, strict 400s)
 │   ├── rateLimit.js               # Best-effort per-instance sliding-window limiter
 │   └── http.js                    # Shared CORS / error helpers (no internal leakage)
@@ -55,10 +59,11 @@ bombele/
 │   └── fixtures/parity_cases.json # Shared fixtures for the parity harness
 ├── local_python/                  # Optional standalone Python server (same model)
 │   ├── server.py                  # aiohttp server: serves dashboard + REST API on :8000
+│   ├── grade_results.py           # CLI entry point for the post-match grader
 │   ├── requirements.txt           # aiohttp, numpy, scipy
 │   ├── data/                      # SQLite snapshots (gitignored)
-│   ├── tests/                     # unittest suite + Python side of parity harness
-│   └── engine/                    # Python port of the quant engine
+│   ├── tests/                     # unittest suite incl. grader + Python parity side
+│   └── engine/                    # Python port of the quant engine (+ grader/calibration)
 ├── .github/workflows/ci.yml       # CI: syntax check, both test suites, parity gate
 ├── vercel.json                    # Serverless config (api maxDuration: 60s)
 └── package.json                   # Node >=20 runtime; zero dependencies
@@ -97,6 +102,7 @@ npm run test:parity  # run 11 fixtures through BOTH engines and diff outputs
 PYTHON=/path/to/python npm run test:parity   # choose the Python interpreter
 
 cd local_python && python -m unittest discover -s tests -t . -v   # Python unit tests
+npm run grade -- --week 2026-W49                                # grade finished matches + recalibrate
 ```
 
 CI (`.github/workflows/ci.yml`) runs all four gates on every push.
@@ -117,6 +123,35 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
   price; the Quarter-Kelly stake is **0 whenever EV ≤ 0** (the UI shows "No stake · no
   model edge" instead of inventing a stake).
 
+## Post-match grading & self-calibration
+
+Once a match finishes, the engine can grade its own prediction and fold the result back
+into future drops. The pieces:
+
+- **`POST /api/grade` (Python server)** — resolves the drop window, pulls finished fixtures
+  across all tracked leagues from ESPN's scoreboard, matches stored predictions
+  (Opening Drop preferred) to finished events — with fuzzy team matching for the static
+  supplemental fixtures — then pulls each match's stat line (corners, cards via ESPN's
+  summary endpoint) and writes HIT / MISS / VOID verdicts to SQLite (`graded_results` /
+  `graded_matches` tables). Best-effort: unreachable ESPN or missing stats yields VOID,
+  never a fake grade. CLI equivalent: `npm run grade -- --week 2026-W49`
+  (or `python local_python/grade_results.py --week 2026-W49`).
+- **`GET /api/results?week_id=`** — graded verdicts (per pick: score, corners, cards,
+  predicted probability, hit/miss/void) plus per-category aggregates and the calibration state.
+- **Feedback loop.** `data/model_calibration.json` aggregates: per-category decided
+  hit rates, per-league average corners/cards, per-researched-team corners-for. Both
+  engines shrink-blend these into the model at load time with the research data as the
+  prior (n0 = 8 category/league, n0 = 6 team; minimum samples 3/3/4; capped to sane
+  ranges). A single result moves nothing — sustained drift moves everything.
+  `breakdown.calibration_note` in each prediction explains any applied adjustment.
+- **Propagation to Vercel.** The grader runs where ESPN is reachable (your machine /
+  Python server). Commit the regenerated `data/model_calibration.json`; the next deploy
+  serves it via `GET /api/calibration` and both engines apply it automatically.
+- **Voids.** Score-based markets (goals, BTTS, streak wins, fades) grade from the final
+  score alone; corners/cards markets grade VOID with `stats_unavailable` if ESPN does not
+  publish the line. Supplemental fixtures with no identifiable ESPN event grade VOID too.
+  Every HIT/MISS is retained for the per-category track record.
+
 ## API
 
 | Endpoint | Method | Notes |
@@ -126,6 +161,9 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
 | `/api/refresh` | POST | Forces a live re-crawl; rate-limited (6/min per client); 405 on other methods |
 | `/api/custom-predict` | POST | `{home_team, away_team, league_code?, custom_odds?}`; validated inputs |
 | `/api/methodology` | GET | Model weights + explicit estimated-odds disclosure |
+| `/api/grade` | POST | *(Python server)* grade finished matches into `graded_results` + rebuild calibration; 405 otherwise |
+| `/api/results` | GET | *(Python server)* graded verdicts + per-category track record + calibration summary |
+| `/api/calibration` | GET | *(Vercel)* committed `data/model_calibration.json` summary (no per-pick rows) |
 
 Rate limits are per warm instance (best-effort cost guards, not a security boundary);
 error responses never leak internals.
@@ -138,6 +176,11 @@ error responses never leak internals.
 - Custom date windows are capped at 10 days per crawl by design (cost control).
 - On serverless, caches and rate limits are per-instance; for global limits put a shared
   store (e.g. Vercel KV) behind `lib/rateLimit.js`.
+- Grading needs network access to ESPN at run time; ESPN's corners/cards coverage varies
+  by league, so those markets may grade VOID where stats are unpublished. Supplemental
+  fixtures can only grade when matchable to a finished ESPN event.
+- The calibration overlay only affects future predictions as committed — serverless never
+  regrades on its own; commit `data/model_calibration.json` after running the grader.
 
 ## License
 

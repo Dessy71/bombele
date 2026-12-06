@@ -17,6 +17,7 @@
     bankroll: 1000,
     expandedIds: new Set(),
     intelOpen: true,
+    resultsOpen: true,
     justRefreshed: false,
     bookingSlip: [],
     slipBookie: "SportyBet",
@@ -43,6 +44,11 @@
     intelToggleCaret: document.getElementById("intelToggleCaret"),
     intelChipCount: document.getElementById("intelChipCount"),
     intelMoversGrid: document.getElementById("intelMoversGrid"),
+    resultsToggleHeader: document.getElementById("resultsToggleHeader"),
+    resultsToggleCaret: document.getElementById("resultsToggleCaret"),
+    resultsChipCount: document.getElementById("resultsChipCount"),
+    resultsBody: document.getElementById("resultsBody"),
+    gradeBtn: document.getElementById("gradeBtn"),
     categoryPills: document.getElementById("categoryPills"),
     searchInput: document.getElementById("searchInput"),
     predictionsContainer: document.getElementById("predictionsContainer"),
@@ -224,6 +230,18 @@
       els.intelToggleCaret.textContent = state.intelOpen ? "Hide ▲" : "Show ▼";
     });
 
+    if (els.resultsToggleHeader) {
+      els.resultsToggleHeader.addEventListener("click", () => {
+        state.resultsOpen = !state.resultsOpen;
+        els.resultsBody.classList.toggle("collapsed", !state.resultsOpen);
+        els.resultsToggleCaret.textContent = state.resultsOpen ? "Hide ▲" : "Show ▼";
+      });
+    }
+
+    if (els.gradeBtn) {
+      els.gradeBtn.addEventListener("click", gradeCompletedGames);
+    }
+
     document.querySelectorAll(".prob-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".prob-btn").forEach((b) => b.classList.remove("active"));
@@ -340,6 +358,7 @@
       renderIntelMovers();
       renderCategoryPills();
       renderPredictions();
+      loadResults();
     } catch (err) {
       els.predictionsContainer.innerHTML = `<div class="empty-state">Error fetching live prediction drop: ${escapeHtml(err.message)}</div>`;
     } finally {
@@ -350,6 +369,125 @@
         state.justRefreshed = false;
       }, 1500);
     }
+  }
+
+  async function loadResults() {
+    try {
+      const params = new URLSearchParams({ week_id: state.activeWeekId });
+      const resp = await fetch(`/api/results?${params.toString()}`);
+      if (resp.status === 404) {
+        // Vercel serverless has no grader/SQLite — fall back to the committed calibration summary.
+        const calResp = await fetch("/api/calibration");
+        if (calResp.ok) {
+          renderResultsCalibrationOnly(await calResp.json());
+          return;
+        }
+        throw new Error("results API unavailable");
+      }
+      if (!resp.ok) throw new Error(`/api/results responded ${resp.status}`);
+      const data = await resp.json();
+      state.results = data;
+      renderResults(data);
+    } catch (err) {
+      els.resultsChipCount.textContent = "Not available here";
+      els.resultsBody.innerHTML = `<div class="results-empty">Results &amp; calibration telemetry are available on the self-hosted Python server (<code>local_python/server.py</code> — <code>POST /api/grade</code>). On this static deployment only the committed calibration summary is offered.</div>`;
+    }
+  }
+
+  async function gradeCompletedGames() {
+    if (!els.gradeBtn || els.gradeBtn.disabled) return;
+    const btn = els.gradeBtn;
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Grading…";
+    try {
+      const resp = await fetch("/api/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          week_id: state.activeWeekId,
+          start_date: state.customStart,
+          end_date: state.customEnd,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || `grader responded ${resp.status}`);
+      await loadResults();
+    } catch (err) {
+      els.resultsBody.innerHTML = `<div class="results-empty error">Grading could not run: ${escapeHtml(err.message)} — usually ESPN is unreachable from this host, or no stored predictions exist for this window yet.</div>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+  }
+
+  function catLabel(catId) {
+    return (state.categories[catId] && state.categories[catId].short_label) || catId;
+  }
+
+  function resultsRowHtml(r) {
+    const verdict = r.hit === 1
+      ? '<span class="verdict verdict-hit">HIT</span>'
+      : r.hit === 0
+        ? '<span class="verdict verdict-miss">MISS</span>'
+        : '<span class="verdict verdict-void" title="' + escapeHtml(r.void_reason || "Stats unavailable") + '">VOID</span>';
+    const score = r.home_score != null && r.away_score != null ? `${r.home_score}–${r.away_score}` : "–";
+    const extras = [];
+    if (r.total_goals != null) extras.push(`${r.total_goals} goals`);
+    if (r.total_corners != null) extras.push(`${r.total_corners} corners`);
+    if (r.total_cards != null) extras.push(`${r.total_cards} cards`);
+    const prob = r.predicted_prob != null ? `${Number(r.predicted_prob).toFixed(1)}% model` : "";
+    return `
+      <div class="results-row">
+        <div class="verdict-cell">${verdict}</div>
+        <div>
+          <div class="results-match">${escapeHtml(r.home_team || "?")} ${score} ${escapeHtml(r.away_team || "")}</div>
+          <div class="results-meta">${escapeHtml(r.league_name || r.league_code || "")} · ${escapeHtml(prob)}${extras.length ? " · " + escapeHtml(extras.join(" · ")) : ""}</div>
+          <div class="results-pick">${escapeHtml(r.pick_selection || "")}</div>
+        </div>
+        <div class="results-meta" style="text-align: right;">${escapeHtml(catLabel(r.category_id || ""))}</div>
+      </div>`;
+  }
+
+  function renderResults(data) {
+    const rows = data.rows || [];
+    const s = data.summary || {};
+    const decided = s.n || 0;
+    const hits = s.hits || 0;
+    els.resultsChipCount.textContent = decided
+      ? `${hits}/${decided} hits · ${(s.hit_rate * 100).toFixed(0)}%`
+      : `${rows.length} void/unplayed`;
+
+    const cal = data.calibration || {};
+    const catBits = Object.entries(s.by_category || {})
+      .map(([cat, c]) => {
+        const cls = c.hit_rate == null ? "" : c.hit_rate >= 0.6 ? "good" : "bad";
+        const rate = c.hit_rate == null ? "—" : `${(c.hit_rate * 100).toFixed(0)}%`;
+        return `<span class="res-chip ${cls}">${escapeHtml(catLabel(cat))}: ${c.hits}/${c.n} · ${rate}</span>`;
+      })
+      .join("");
+
+    let html = `<div class="results-cal-note">Engine re-weighted from <strong>${cal.total_graded ?? 0}</strong> graded decisions${cal.as_of ? ` · last calibrated ${escapeHtml(formatTimestamp(cal.as_of))}` : ""}. Hits/misses flow back into the Beta priors (n0=8) and league/team corner &amp; card averages, so future drops reflect what actually happened.</div>`;
+    html += catBits ? `<div class="results-chip-row">${catBits}</div>` : "";
+    html += rows.length
+      ? `<div class="results-list">${rows.slice(0, 80).map(resultsRowHtml).join("")}</div>`
+      : `<div class="results-empty">No graded matches yet. When games finish, click <strong>Grade Completed Games</strong> — the engine pulls final scores &amp; stats from ESPN, marks each pick HIT/MISS and re-calibrates future drops.</div>`;
+    els.resultsBody.innerHTML = html;
+  }
+
+  function renderResultsCalibrationOnly(data) {
+    const cal = data.calibration || {};
+    els.resultsChipCount.textContent = `${cal.total_graded ?? 0} graded decisions baked in`;
+    const catBits = Object.entries(cal.categories || {})
+      .map(([cat, c]) => {
+        const cls = c.hit_rate == null ? "" : c.hit_rate >= 0.6 ? "good" : "bad";
+        const rate = c.hit_rate == null ? "—" : `${Math.round(c.hit_rate * 100)}%`;
+        return `<span class="res-chip ${cls}">${escapeHtml(catLabel(cat))}: ${c.hits}/${c.n} · ${rate}</span>`;
+      })
+      .join("");
+    els.resultsBody.innerHTML =
+      `<div class="results-cal-note">Committed calibration overlay (<code>data/model_calibration.json</code>${cal.as_of ? ` · updated ${escapeHtml(formatTimestamp(cal.as_of))}` : ""}). It already shapes every price on this site — per-pick verdicts are stored on the self-hosted server.</div>` +
+      (catBits ? `<div class="results-chip-row">${catBits}</div>` : `<div class="results-empty">No graded data committed yet. Grade matches on the self-hosted server, then commit the regenerated <code>data/model_calibration.json</code>.</div>`);
   }
 
   function renderIntelMovers() {

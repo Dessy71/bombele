@@ -1326,3 +1326,115 @@ body {
     color: #444;
   }
 }
+
+/* --- Results & Model Calibration panel --- */
+.results-panel .results-body {
+  padding: 12px 16px 16px;
+}
+
+#resultsToggleCaret {
+  cursor: pointer;
+  user-select: none;
+}
+
+.results-cal-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+  line-height: 1.5;
+}
+
+.results-cal-note strong {
+  color: var(--text-primary);
+}
+
+.results-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.res-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.res-chip.good { border-color: var(--emerald-border); color: var(--emerald); background: var(--emerald-bg); }
+.res-chip.bad { border-color: var(--rose-border); color: var(--rose); background: var(--rose-bg); }
+
+.results-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.results-row {
+  display: grid;
+  grid-template-columns: 86px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 4px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.results-row:first-child {
+  border-top: none;
+}
+
+.results-match {
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.results-meta {
+  color: var(--text-secondary);
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.results-pick {
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.results-pick strong {
+  color: var(--text-primary);
+}
+
+.verdict {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 4px 12px;
+  border-radius: 6px;
+}
+
+.verdict-hit { background: var(--emerald-bg); color: var(--emerald); border: 1px solid var(--emerald-border); }
+.verdict-miss { background: var(--rose-bg); color: var(--rose); border: 1px solid var(--rose-border); }
+.verdict-void { background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border-subtle); }
+
+.results-empty {
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 8px 2px;
+  line-height: 1.6;
+}
+
+.results-empty.error {
+  color: var(--amber);
+}
+
+@media (max-width: 720px) {
+  .results-row { grid-template-columns: 1fr auto; }
+  .results-match { grid-column: 1 / -1; }
+}
+.btn-small { padding: 6px 12px; font-size: 12px; }
