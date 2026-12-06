@@ -15,35 +15,14 @@ from datetime import datetime, timezone
 from typing import Dict, List, Any, Optional
 import aiohttp
 
-# Lexicons for domain-specific football staking analysis
-INJURY_ROTATION_TERMS = {
-    "ruled out": -0.38, "injured": -0.32, "injury": -0.28, "hamstring": -0.34,
-    "suspended": -0.35, "suspension": -0.35, "doubt": -0.22, "doubtful": -0.24,
-    "sidelined": -0.32, "misses": -0.30, "miss out": -0.30, "blow": -0.25,
-    "rotation": -0.20, "rested": -0.24, "fatigue": -0.18, "knock": -0.16,
-    "crisis": -0.30, "struggling": -0.22, "winless": -0.26, "sacked": -0.25
-}
+# Lexicons for domain-specific football staking analysis.
+# Single source of truth: data/knowledge_base.json (shared with the Node engine).
+from .knowledge_base import SENTIMENT_LEXICON
 
-BULLISH_FORM_TERMS = {
-    "boost": 0.28, "returns": 0.24, "return to": 0.22, "fit": 0.22,
-    "full strength": 0.32, "unbeaten": 0.30, "winning streak": 0.34,
-    "dominant": 0.26, "red-hot": 0.30, "clinical": 0.26, "confident": 0.20,
-    "top of": 0.22, "clear": 0.16, "hat-trick": 0.28, "thrash": 0.26,
-    "masterclass": 0.25, "momentum": 0.22, "crucial win": 0.20
-}
-
-CHAOS_INTENSITY_TERMS = {
-    "derby": 0.28, "clásico": 0.32, "clasico": 0.32, "rivalry": 0.28,
-    "showdown": 0.22, "semi-final": 0.25, "semifinal": 0.25, "knockout": 0.24,
-    "must-win": 0.22, "fiery": 0.30, "heated": 0.28, "cards": 0.24,
-    "thriller": 0.26, "goal fest": 0.32, "high-scoring": 0.30, "attacking": 0.20,
-    "title race": 0.20, "relentless": 0.22
-}
-
-DEFENSIVE_VULNERABILITY_TERMS = {
-    "defensive": 0.22, "defender out": 0.30, "concede": 0.24, "leaky": 0.28,
-    "clean sheet": -0.18, "goalkeeper": 0.18, "backline": 0.20
-}
+INJURY_ROTATION_TERMS = SENTIMENT_LEXICON["injury_rotation"]
+BULLISH_FORM_TERMS = SENTIMENT_LEXICON["bullish_form"]
+CHAOS_INTENSITY_TERMS = SENTIMENT_LEXICON["chaos_intensity"]
+DEFENSIVE_VULNERABILITY_TERMS = SENTIMENT_LEXICON["defensive_vulnerability"]
 
 
 def _parse_pub_date(pub_str: str) -> Optional[datetime]:

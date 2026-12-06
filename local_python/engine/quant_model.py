@@ -153,7 +153,7 @@ def synthesize_bookmaker_odds(
     implied_best_prob = round((1.0 / best_book[1]) * 100.0, 1)
 
     # Opening price reconstruction from live steam_pct
-    open_best = round(max(1.12, best_book[1] * (1.0 + steam_pct)), 2)
+    open_best = round(max(1.14, best_book[1] * (1.0 + steam_pct)), 2)
 
     return {
         "books": raw_books,
@@ -162,6 +162,11 @@ def synthesize_bookmaker_odds(
         "opening_best_odds": open_best,
         "market_avg_odds": avg_odds,
         "best_implied_prob_pct": implied_best_prob,
+        # TRANSPARENCY: these are model-derived estimates anchored to a single market
+        # feed — NOT live quotes from the named bookmakers (see data/knowledge_base.json meta).
+        "source": "model_estimate",
+        "estimated": True,
+        "note": "Model-derived estimated prices — verify with your bookmaker before staking.",
     }
 
 
@@ -498,7 +503,8 @@ def evaluate_fixture_prediction(
     # Quarter-Kelly stake % of bankroll (capped at 5.0% max single unit discipline)
     b = max(0.05, best_odds - 1.0)
     full_kelly = max(0.0, (b * p_win - (1.0 - p_win)) / b)
-    rec_stake_pct = round(min(5.0, max(0.5, full_kelly * 0.25 * 100.0)), 2) if ev_pct > 0 else 0.5
+    # Quarter-Kelly, but NEVER recommend a stake when the model sees no edge (EV <= 0).
+    rec_stake_pct = round(min(5.0, max(0.5, full_kelly * 0.25 * 100.0)), 2) if ev_pct > 0 else 0.0
 
     # Confidence Rating & Pre-Stake Action Verdict
     if final_prob >= 83.0:
@@ -520,6 +526,9 @@ def evaluate_fixture_prediction(
     elif cat_id == "BIG_TEAMS_AVOID":
         stake_action = "FADE STRAIGHT WIN"
         stake_action_tone = "rose"
+    elif ev_pct <= 0:
+        stake_action = "NO VALUE · SKIP"
+        stake_action_tone = "slate"
     elif final_prob >= 78.0 and ev_pct >= 4.0:
         stake_action = "GREEN LIGHT · STAKE NOW"
         stake_action_tone = "emerald"

@@ -12,6 +12,7 @@ import aiohttp
 from .knowledge_base import (
     ESPN_LEAGUE_CODES,
     LEAGUE_MACRO_PROFILES,
+    RIVALRY_KEYWORDS,
     SUPPLEMENTAL_FIXTURES,
     match_team_profile,
 )
@@ -246,14 +247,7 @@ async def fetch_live_week_fixtures(start_date: str, end_date: str) -> List[Dict[
 
     # For pure League Macro matches (Cards >4 / Plenty of Corners), pick up to 2 best matches per league
     # prioritizing tight odds / classic derbies / high O/U lines
-    RIVALRY_KEYWORDS = [
-        "cali", "nacional", "medellín", "medellin", "millonarios", "river", "boca",
-        "rosario", "independiente", "peñarol", "penarol", "nacional", "caracas",
-        "tachira", "táchira", "racing", "deportivo", "zaragoza", "sporting",
-        "flamengo", "palmeiras", "corinthians", "botafogo", "grêmio", "cruzeiro",
-        "américa", "america", "cruz azul", "monterrey", "tigres", "st. pauli",
-        "hannover", "hertha", "kaiserslautern", "hearts", "hibernian", "aberdeen"
-    ]
+    # (RIVALRY_KEYWORDS is shared via data/knowledge_base.json)
     for lg_code, bucket in macro_league_buckets.items():
         def _macro_priority(item: Dict[str, Any]) -> float:
             names = f"{item['home_team']} {item['away_team']}".lower()

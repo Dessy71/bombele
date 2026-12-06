@@ -10,7 +10,12 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Dict, List, Any, Optional
 
-DB_PATH = "/home/user/football_edge_ai/data/snapshots.db"
+# Snapshot DB lives inside the project by default (local_python/data/snapshots.db,
+# gitignored) and can be relocated with the STATEDGE_DB_PATH environment variable.
+_DEFAULT_DB_PATH = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "snapshots.db")
+)
+DB_PATH = os.environ.get("STATEDGE_DB_PATH") or _DEFAULT_DB_PATH
 
 
 def init_db():
