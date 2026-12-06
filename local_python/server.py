@@ -18,6 +18,9 @@ from engine.pipeline import (
     generate_or_refresh_week,
     evaluate_custom_match,
 )
+from engine.grader import grade_week
+from engine.results_store import query_results
+from engine.calibration import load_calibration, calibration_summary
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # The web dashboard (index.html + static/) lives at the repo root, one level above
@@ -124,6 +127,37 @@ async def handle_custom_predict(request: web.Request) -> web.Response:
     return web.json_response({"prediction": pred})
 
 
+async def handle_grade(request: web.Request) -> web.Response:
+    if request.method != "POST":
+        return web.json_response({"error": "Method not allowed. Use POST."}, status=405)
+    try:
+        body = await request.json() if request.can_read_body else {}
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    week_id = body.get("week_id") or WEEKLY_DROPS[0]["week_id"]
+    custom_start = body.get("start_date")
+    custom_end = body.get("end_date")
+    try:
+        report = await grade_week(week_id, custom_start, custom_end)
+    except ValueError as ex:
+        return web.json_response({"error": str(ex)}, status=400)
+    except Exception as ex:
+        return web.json_response({"error": f"Grading failed: {ex}"}, status=502)
+    return web.json_response(report)
+
+
+async def handle_results(request: web.Request) -> web.Response:
+    week_id = request.query.get("week_id") or None
+    try:
+        data = query_results(week_id=week_id, limit=200)
+    except Exception as ex:
+        return web.json_response({"error": f"Results store unavailable: {ex}"}, status=500)
+    data["calibration"] = calibration_summary(load_calibration())
+    return web.json_response(data)
+
+
 async def handle_methodology(request: web.Request) -> web.Response:
     return web.json_response({
         "model_name": KB_META["model_name"],
@@ -146,6 +180,10 @@ async def handle_methodology(request: web.Request) -> web.Response:
             {
                 "name": "Live Pre-Stake News Sentiment & Market Steam",
                 "detail": "Queries live sports news RSS feeds and compares opening vs current odds from a single market feed to catch injury leaks, UCL rotation, and sharp money inflow."
+            },
+            {
+                "name": "Self-Grading & Calibration Feedback Loop",
+                "detail": "After matches finish, the engine pulls the score line and final stats (corners/cards) from ESPN, grades every stored prediction (HIT / MISS / VOID), and shrink-blends observations back into the priors in data/model_calibration.json (n0=8 category/league, n0=6 team, min n=3/4). A few results never whipsaw the model; sustained miscalibration moves the next drop automatically."
             },
             {
                 "name": "Bookmaker Prices (MODEL-ESTIMATED)",
@@ -172,6 +210,8 @@ def create_app() -> web.Application:
     app.router.add_get("/api/weeks", handle_weeks)
     app.router.add_get("/api/predictions", handle_predictions)
     app.router.add_post("/api/refresh", handle_refresh)
+    app.router.add_post("/api/grade", handle_grade)
+    app.router.add_get("/api/results", handle_results)
     app.router.add_post("/api/custom-predict", handle_custom_predict)
     app.router.add_get("/api/methodology", handle_methodology)
     app.router.add_static("/static", STATIC_DIR, show_index=False)
