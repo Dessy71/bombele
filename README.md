@@ -145,7 +145,10 @@ into future drops. The pieces:
   (or `python local_python/grade_results.py --week 2026-W49`).
 - **`GET /api/results?week_id=`** — graded verdicts (per pick: score, corners, cards,
   predicted probability, hit/miss/void) plus per-category aggregates and the calibration
-  state. On Vercel it reads Supabase; on the Python server it reads SQLite.
+  state. On Vercel it reads Supabase; on the Python server it reads SQLite. On the dashboard
+  it is the **Results vs Predictions — Post-Match Scorecard** panel (jump to it with the
+  📊 Results button in the header); `/api/grade` is self-sufficient — if no drop is mirrored
+  yet it generates + mirrors one on the fly, then grades.
 - **Feedback loop.** `data/model_calibration.json` aggregates: per-category decided
   hit rates, per-league average corners/cards, per-researched-team corners-for. Both
   engines shrink-blend these into the model at load time with the research data as the

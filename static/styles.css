@@ -1328,6 +1328,15 @@ body {
 }
 
 /* --- Results & Model Calibration panel --- */
+.results-panel {
+  scroll-margin-top: 84px;
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.results-panel.flash {
+  animation: flashBorder 1.4s ease;
+}
+
 .results-panel .results-body {
   padding: 12px 16px 16px;
 }

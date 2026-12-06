@@ -26,6 +26,7 @@
         <button id="customWeekBtn" class="btn btn-secondary" title="Pick any custom matchweek dates">📅 Custom Week</button>
         <button id="matchLabBtn" class="btn btn-secondary" title="Score any match &amp; odds on demand">🧪 Match Lab</button>
         <button id="rulesModalBtn" class="btn btn-secondary" title="View your 7 core stat edges &amp; model weights">📐 7-Stat Model</button>
+        <button id="resultsNavBtn" class="btn btn-secondary" title="Jump to the post-match scorecard — results vs predictions">📊 Results</button>
         <button id="refreshBtn" class="btn btn-refresh">
           <svg id="refreshIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
@@ -104,11 +105,11 @@
       <div class="intel-header" id="resultsToggleHeader">
         <div class="intel-title-group">
           <span style="font-size: 16px;">🎯</span>
-          <span class="intel-title">Results &amp; Model Calibration (Post-Match Self-Grading)</span>
-          <span class="intel-chip tabular" id="resultsChipCount">Awaiting graded matches</span>
+          <span class="intel-title">Results vs Predictions — Post-Match Scorecard</span>
+          <span class="intel-chip tabular" id="resultsChipCount">Not graded yet</span>
         </div>
         <div style="display: flex; gap: 8px; align-items: center;">
-          <button id="gradeBtn" class="btn btn-secondary btn-small" title="Pull finished-match results from ESPN and grade this week's stored predictions">Grade Completed Games</button>
+          <button id="gradeBtn" class="btn btn-secondary btn-small" title="Pull finished-match scores &amp; stats from ESPN and grade this week's stored predictions (goals, corners, cards, fades, streaks, BTTS)">Grade Completed Games</button>
           <span id="resultsToggleCaret" style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">Hide ▲</span>
         </div>
       </div>

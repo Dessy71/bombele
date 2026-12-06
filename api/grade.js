@@ -41,13 +41,25 @@ module.exports = async function handler(req, res) {
     const window = resolveWindow(wantWeek, win.start, win.end);
     const wid = window.weekId;
 
-    const drop = await store.getLatestDrop(wid);
+    let drop = await store.getLatestDrop(wid);
+    if (!drop || !drop.predictions.length) {
+      // Self-sufficient path: generate + mirror the drop on the fly (the engine
+      // upserts to Supabase during generation), then grade it. Best-effort —
+      // if generation is unavailable we fall through to the explanatory note.
+      try {
+        const { generateOrRefreshWeek } = require("../lib/quantEngine");
+        await generateOrRefreshWeek(wid, true, win.start, win.end);
+        drop = await store.getLatestDrop(wid);
+      } catch (genErr) {
+        console.warn("[api/grade] on-the-fly drop generation failed (non-fatal):", genErr && genErr.message ? genErr.message : genErr);
+      }
+    }
     if (!drop || !drop.predictions.length) {
       return res.status(200).json({
         week_id: wid,
         graded: 0,
         source: "supabase",
-        note: "No predictions mirrored for this week yet — hit /api/predictions once (it mirrors the drop), then grade after games finish.",
+        note: "No predictions could be stored for this week yet — generation failed or produced no rows. Open the dashboard once (it generates the drop), then grade after games finish.",
       });
     }
 

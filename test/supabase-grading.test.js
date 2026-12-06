@@ -305,6 +305,84 @@ test("POST /api/grade grades a stored OPENING_DROP with stubbed ESPN", async () 
   }
 });
 
+test("POST /api/grade self-heals when no drop is mirrored: generates, mirrors, grades", async () => {
+  const handler = require("../api/grade");
+  const quantEngine = require("../lib/quantEngine");
+  const origGetDrop = store.getLatestDrop;
+  const origMirror = store.mirrorGraded;
+  const origGen = quantEngine.generateOrRefreshWeek;
+  const origFetchFinished = grading.fetchFinishedMatches;
+  const origPool = grading.pool;
+  const origFetchMatchStats = grading.fetchMatchStats;
+  const pred = { event_id: "espn-123", category_id: "GOALS_3PLUS", market_type: "GOALS", pick_selection: "Over 2.5 goals", pick_short: "O2.5", kickoff_utc: "2026-03-10T19:30:00Z", home_team: "Liverpool", away_team: "Arsenal", win_likelihood_pct: 71.5 };
+  let getDropCalls = 0;
+  let genCalls = 0;
+  const mirrored = [];
+
+  setSupabaseEnv(true);
+  store.getLatestDrop = async () => {
+    getDropCalls += 1;
+    return getDropCalls === 1
+      ? null // nothing mirrored yet
+      : { snapshot_type: "OPENING_DROP", predictions: [pred] }; // after self-generation + mirror
+  };
+  store.mirrorGraded = async (results, matches) => {
+    mirrored.push({ results, matches });
+    return { mirrored: results.length + matches.length };
+  };
+  quantEngine.generateOrRefreshWeek = async () => {
+    genCalls += 1;
+    return { predictions: [pred] };
+  };
+  grading.fetchFinishedMatches = async () => [
+    { event_id: "espn-123", espn_num_id: "123", kickoff_utc: "2026-03-10T19:30:00Z", league_code: "eng.1", league_name: "England — Premier League", home_team: "Liverpool", away_team: "Arsenal", home_score: 2, away_score: 1, status_state: "post", status_desc: "Final", match_source: "espn" },
+  ];
+  grading.pool = async (_limit, items, worker) => Promise.all(items.map((m) => worker(m)));
+  grading.fetchMatchStats = async () => ({});
+  try {
+    const res = mockRes();
+    await handler(mockReq({ method: "POST", body: { week_id: "2026-W49" }, ip: "10.9.1.5" }), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(genCalls, 1, "grader must generate the drop when none is mirrored");
+    assert.equal(res.body.graded, 1);
+    assert.equal(res.body.hits, 1);
+    assert.equal(mirrored.length, 1);
+  } finally {
+    setSupabaseEnv(false);
+    store.getLatestDrop = origGetDrop;
+    store.mirrorGraded = origMirror;
+    quantEngine.generateOrRefreshWeek = origGen;
+    grading.fetchFinishedMatches = origFetchFinished;
+    grading.pool = origPool;
+    grading.fetchMatchStats = origFetchMatchStats;
+  }
+});
+
+test("POST /api/grade stays a graceful no-op when generation fails", async () => {
+  const handler = require("../api/grade");
+  const quantEngine = require("../lib/quantEngine");
+  const origGetDrop = store.getLatestDrop;
+  const origGen = quantEngine.generateOrRefreshWeek;
+
+  setSupabaseEnv(true);
+  store.getLatestDrop = async () => null;
+  quantEngine.generateOrRefreshWeek = async () => {
+    throw new Error("ESPN unreachable");
+  };
+  try {
+    const res = mockRes();
+    await handler(mockReq({ method: "POST", body: { week_id: "2026-W49" }, ip: "10.9.1.6" }), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.graded, 0);
+    assert.equal(res.body.source, "supabase");
+    assert.ok(res.body.note);
+  } finally {
+    setSupabaseEnv(false);
+    store.getLatestDrop = origGetDrop;
+    quantEngine.generateOrRefreshWeek = origGen;
+  }
+});
+
 test("GET /api/results returns an empty-but-shaped payload when unconfigured", async () => {
   const handler = require("../api/results");
   setSupabaseEnv(false);
