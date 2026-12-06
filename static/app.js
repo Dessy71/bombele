@@ -49,6 +49,7 @@
     resultsChipCount: document.getElementById("resultsChipCount"),
     resultsBody: document.getElementById("resultsBody"),
     gradeBtn: document.getElementById("gradeBtn"),
+    resultsNavBtn: document.getElementById("resultsNavBtn"),
     categoryPills: document.getElementById("categoryPills"),
     searchInput: document.getElementById("searchInput"),
     predictionsContainer: document.getElementById("predictionsContainer"),
@@ -242,6 +243,10 @@
       els.gradeBtn.addEventListener("click", gradeCompletedGames);
     }
 
+    if (els.resultsNavBtn) {
+      els.resultsNavBtn.addEventListener("click", () => scrollToResultsPanel());
+    }
+
     document.querySelectorAll(".prob-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".prob-btn").forEach((b) => b.classList.remove("active"));
@@ -376,7 +381,7 @@
       const params = new URLSearchParams({ week_id: state.activeWeekId });
       const resp = await fetch(`/api/results?${params.toString()}`);
       if (resp.status === 404) {
-        // Vercel serverless has no grader/SQLite — fall back to the committed calibration summary.
+        // Endpoint absent on this deployment — fall back to the committed calibration summary.
         const calResp = await fetch("/api/calibration");
         if (calResp.ok) {
           renderResultsCalibrationOnly(await calResp.json());
@@ -413,12 +418,29 @@
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || `grader responded ${resp.status}`);
       await loadResults();
+      scrollToResultsPanel();
     } catch (err) {
       els.resultsBody.innerHTML = `<div class="results-empty error">Grading could not run: ${escapeHtml(err.message)} — usually ESPN is unreachable from this host, or no stored predictions exist for this window yet.</div>`;
     } finally {
       btn.disabled = false;
       btn.textContent = original;
     }
+  }
+
+  function scrollToResultsPanel() {
+    const panel = document.getElementById("resultsPanel");
+    if (!panel) return;
+    if (state.resultsOpen === false) {
+      state.resultsOpen = true;
+      els.resultsBody.classList.remove("collapsed");
+      if (els.resultsToggleCaret) els.resultsToggleCaret.textContent = "Hide ▲";
+    }
+    panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    panel.classList.remove("flash");
+    // Force reflow so re-adding the class restarts the animation.
+    void panel.offsetWidth;
+    panel.classList.add("flash");
+    window.setTimeout(() => panel.classList.remove("flash"), 1600);
   }
 
   function catLabel(catId) {
@@ -456,7 +478,9 @@
     const hits = s.hits || 0;
     els.resultsChipCount.textContent = decided
       ? `${hits}/${decided} hits · ${(s.hit_rate * 100).toFixed(0)}%`
-      : `${rows.length} void/unplayed`;
+      : rows.length
+        ? `${rows.length} graded · all VOID`
+        : "Not graded yet";
 
     const cal = data.calibration || {};
     const catBits = Object.entries(s.by_category || {})
@@ -471,7 +495,7 @@
     html += catBits ? `<div class="results-chip-row">${catBits}</div>` : "";
     html += rows.length
       ? `<div class="results-list">${rows.slice(0, 80).map(resultsRowHtml).join("")}</div>`
-      : `<div class="results-empty">No graded matches yet. When games finish, click <strong>Grade Completed Games</strong> — the engine pulls final scores &amp; stats from ESPN, marks each pick HIT/MISS and re-calibrates future drops.</div>`;
+      : `<div class="results-empty">No games graded yet for this week — the scorecard fills itself in one click. Weekend fixtures from this drop have already finished. Click <strong>Grade Completed Games</strong> above: the engine pulls final scores &amp; stats (goals, corners, cards) from ESPN, matches them to this drop's stored predictions, and stamps each <strong>HIT / MISS / VOID</strong> next to the model's probability and price. If no match from this window has finished, it stays quietly empty — nothing to report yet.</div>`;
     els.resultsBody.innerHTML = html;
   }
 
