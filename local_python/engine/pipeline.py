@@ -157,6 +157,16 @@ async def generate_or_refresh_week(
 
     saved_ts = save_snapshot(wid, "LIVE", evaluated)
 
+    # Best-effort mirror to Supabase (never blocks or breaks generation).
+    try:
+        from engine import supabase_mirror
+
+        supabase_mirror.mirror_predictions(wid, "LIVE", evaluated)
+        if not existing_base:
+            supabase_mirror.mirror_predictions(wid, "OPENING_DROP", base_preds)
+    except Exception as exc:
+        print(f"[supabase] mirror_predictions failed (non-fatal): {exc}")
+
     return _format_response(
         week_meta=week_meta,
         predictions=evaluated,
