@@ -6,7 +6,7 @@
     "model_name": "StatEdge 70+ Bayesian-Poisson Ensemble v2.6",
     "provenance": "Hand-curated research snapshot of team/league season stats and fixtures. Per-team fields sample_games, win_rate, btts_rate, corners_for_avg and corners_against_avg record the observed basis behind each profile. Values are static until this file is regenerated; the engines treat them as empirical priors, not live facts.",
     "update_instructions": "Edit this file (or regenerate it from your research), then bump meta.as_of and meta.schema_version. Both the Node engine (lib/quantEngine.js) and the Python engine (local_python/engine/knowledge_base.py) load from this single source, so one edit updates both deployments. Run `npm run test:parity` to confirm the two engines still agree.",
-    "disclaimer": "Bookmaker prices shown in the UI are model-derived estimates anchored to a single market feed - not live quotes from the named bookmakers. Research/education use only; not financial advice. Verify real prices and terms with your bookmaker before staking. 18+ / play responsibly."
+    "disclaimer": "Bookmaker prices are model-derived estimates anchored to a single market feed unless ODDS_API_KEY is configured on the server, in which case straight-win and Over 2.5 markets show live quotes from The Odds API (other markets remain model-derived estimates) - not live quotes from bookmakers outside the feed. Research/education use only; not financial advice. Verify real prices and terms with your bookmaker before staking. 18+ / play responsibly."
   },
   "stat_categories": {
     "INDIVIDUAL_CORNERS_5PLUS": {

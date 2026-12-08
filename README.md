@@ -7,16 +7,36 @@ a pre-stake delta monitor, and a printable booking slip with Quarter-Kelly stake
 
 > ## ⚠️ Read this first — what the numbers are (and are not)
 >
-> - **Bookmaker prices are model-derived estimates.** The app ingests odds from a *single*
->   market feed (ESPN). The "SportyBet / 1xBet / Betway / Bet365" prices shown in the UI are
->   **synthesized estimates** anchored to that feed — they are *not* live quotes from those
->   bookmakers. EV and stake suggestions are computed against those estimates. Always verify
->   real prices and terms with your bookmaker before staking.
+> - **Bookmaker prices are model-derived estimates — unless a live odds feed is
+>   configured.** By default the app ingests odds from a *single* market feed (ESPN) and
+>   the per-book prices shown in the UI are **synthesized estimates** anchored to that
+>   feed. When `ODDS_API_KEY` is set on the server, straight-win (h2h) and Over 2.5 Goals
+>   prices become **live quotes from The Odds API** (EU/UK books); every other market
+>   (BTTS, corners, cards, double-chance fades) remains a labeled model-derived estimate.
+>   Either way, verify real prices and terms with your bookmaker before staking.
 > - **"70%+ hit rates" are hand-curated research priors**, not guarantees. They live in
 >   [`data/knowledge_base.json`](data/knowledge_base.json) with their `as_of` date and
 >   per-team sample sizes, and they go stale unless you regenerate that file.
 > - **This is a research/education tool, not financial advice.** Betting involves risk of
 >   loss. 18+ / play responsibly.
+>
+> ### Enabling live odds (optional, free tier)
+>
+> 1. Create a free account at <https://the-odds-api.com> and copy your API key
+>    (free tier ≈ **500 requests/month**, resets monthly).
+> 2. Set the environment variable `ODDS_API_KEY=<your key>` (Vercel → Project → Settings →
+>    Environment Variables, or `.env` if self-hosting), then redeploy/restart.
+>    Optional: `ODDS_CACHE_TTL_MS` overrides the 6-hour odds cache.
+> 3. Cost model: `/v4/sports` (in-season check) is **free**; each league costs
+>    `markets (2) × 1 region-equivalent (10 books)` ≈ **2 requests**, only for leagues in
+>    season that have fixtures in the selected window, and results are cached for 6h per
+>    warm instance. Live quotes cover `h2h` and `totals` (Over 2.5) only — expect many
+>    books to not offer soccer totals; those picks transparently fall back to estimates.
+> 4. When enabled, the response payload carries an `odds_feed` block (`enabled`, `matched`,
+>    `quota.remaining`, `fetched_at`, per-pick `odds.source: "the_odds_api"`) and the UI
+>    labels live vs. estimated prices accordingly. Without the key nothing is fetched and
+>    behaviour is byte-identical to the fully-estimated mode.
+> 5. Never commit the key. It is read only from the environment at runtime.
 
 ---
 
@@ -125,8 +145,9 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
   float tolerance. Run it after touching either engine or the data file.
 - **Prediction pipeline.** Triggered stat rules are ranked by category priority, then
   fused: `logit(P) = 0.52·logit(prior) + 0.48·logit(sim) + confluence + form + congestion
-  + sentiment/steam`, clamped to [56%, 93.5%]. EV is computed against the best *estimated*
-  price; the Quarter-Kelly stake is **0 whenever EV ≤ 0** (the UI shows "No stake · no
+  + sentiment/steam`, clamped to [56%, 93.5%]. EV is computed against the best displayed
+  price (live quotes when a feed is configured, otherwise the best estimate); the
+  Quarter-Kelly stake is **0 whenever EV ≤ 0** (the UI shows "No stake · no
   model edge" instead of inventing a stake).
 
 ## Post-match grading & self-calibration
@@ -207,7 +228,7 @@ when you want the engine to re-weight future drops.
 | `/api/predictions` | GET | `?week_id=` and/or `?start_date=&end_date=` (strict `YYYY-MM-DD`, max 10-day window — longer ranges are truncated and flagged) |
 | `/api/refresh` | POST | Forces a live re-crawl; rate-limited (6/min per client); 405 on other methods |
 | `/api/custom-predict` | POST | `{home_team, away_team, league_code?, custom_odds?}`; validated inputs |
-| `/api/methodology` | GET | Model weights + explicit estimated-odds disclosure |
+| `/api/methodology` | GET | Model weights + explicit live-vs-estimated odds disclosure |
 | `/api/grade` | POST | Grade finished matches → SQLite (Python) / Supabase (Vercel); 405 otherwise |
 | `/api/results` | GET | Graded verdicts + per-category track record + calibration summary (SQLite or Supabase) |
 | `/api/calibration` | GET | *(Vercel)* committed `data/model_calibration.json` summary (no per-pick rows) |
@@ -217,7 +238,7 @@ error responses never leak internals.
 
 ## Known limitations
 
-- Odds come from one market feed; the four "bookmaker" columns are estimates (see above).
+- Odds come from one market feed; without `ODDS_API_KEY` the "bookmaker" columns are estimates (see above). With the key, h2h and Over 2.5 are live EU/UK quotes; everything else stays estimated.
 - `WEEKLY_DROPS`, supplemental fixtures and European congestion alerts are curated
   snapshots with fixed dates — regenerate `data/knowledge_base.json` as the season moves.
 - Custom date windows are capped at 10 days per crawl by design (cost control).

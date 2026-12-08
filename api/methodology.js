@@ -33,9 +33,9 @@ module.exports = async function handler(req, res) {
             "Scores Google News RSS headlines per market and compares opening vs current odds from a single market feed to flag injury leaks, rotation and sharp moves.",
         },
         {
-          name: "Bookmaker Prices (MODEL-ESTIMATED)",
+          name: "Bookmaker Prices (LIVE WHEN CONFIGURED, ELSE MODEL-ESTIMATED)",
           detail:
-            "The four 'bookmaker' prices shown in the UI are model-derived estimates anchored to that single feed — not live quotes from SportyBet, 1xBet, Betway or Bet365. Always verify real prices before staking.",
+            "With ODDS_API_KEY set on the server, straight-win (h2h) and Over 2.5 Goals prices are live quotes fetched from The Odds API (Pinnacle, 1xBet, Betway, William Hill and other EU/UK books; 10-book feed counted as ~1 region per market; ~2 requests per in-season league per refresh, cached 6h). Markets the feed does not cover (BTTS, corners, cards, double-chance fades) and any deployment without the key fall back to model-derived estimates anchored to a single market feed. EV and stakes are computed against whichever best price is shown. Always verify real prices before staking.",
         },
         {
           name: "Self-Grading & Calibration Feedback Loop",

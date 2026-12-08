@@ -15,6 +15,7 @@
     searchQuery: "",
     currency: "₵",
     bankroll: 1000,
+    oddsFeed: null,
     expandedIds: new Set(),
     intelOpen: true,
     resultsOpen: true,
@@ -40,6 +41,7 @@
     kpiAvgEvSub: document.getElementById("kpiAvgEvSub"),
     kpiRecentShifts: document.getElementById("kpiRecentShifts"),
     kpiSteamNewsSub: document.getElementById("kpiSteamNewsSub"),
+    oddsModeLabel: document.getElementById("oddsModeLabel"),
     intelToggleHeader: document.getElementById("intelToggleHeader"),
     intelToggleCaret: document.getElementById("intelToggleCaret"),
     intelChipCount: document.getElementById("intelChipCount"),
@@ -299,6 +301,27 @@
     els.runLabBtn.addEventListener("click", runMatchLab);
   }
 
+  // Reflect where the displayed prices come from: live (The Odds API, matched fixtures)
+  // vs model-derived estimates. Driven entirely by the server-side odds_feed block.
+  function updateOddsPricesLabel() {
+    if (!els.oddsModeLabel) return;
+    const feed = state.oddsFeed;
+    if (feed && feed.matched > 0) {
+      const quota = feed.quota && feed.quota.remaining != null ? ` · ${feed.quota.remaining} Odds API requests left` : "";
+      els.oddsModeLabel.textContent = `live quotes (The Odds API, ${feed.matched} matched${quota}) · markets without coverage show estimates`;
+      els.oddsModeLabel.title = feed.note || "Live EU/UK bookmaker prices via The Odds API";
+      els.oddsModeLabel.classList.add("text-emerald");
+    } else if (feed && feed.enabled) {
+      els.oddsModeLabel.textContent = "model-estimated (live feed configured but no fixtures matched — verify before staking)";
+      els.oddsModeLabel.title = feed.note || "Odds feed returned no matches for this window";
+      els.oddsModeLabel.classList.remove("text-emerald");
+    } else {
+      els.oddsModeLabel.textContent = "model-estimated (set ODDS_API_KEY for live quotes — see README)";
+      els.oddsModeLabel.title = "Prices are model-derived estimates anchored to a single market feed — verify with your bookmaker";
+      els.oddsModeLabel.classList.remove("text-emerald");
+    }
+  }
+
   async function loadPredictions(isForceRefresh) {
     els.refreshBtn.disabled = true;
     els.refreshIcon.classList.add("spin");
@@ -308,7 +331,7 @@
 
     if (!state.predictions.length) {
       els.predictionsContainer.innerHTML =
-        `<div class="empty-state">Polling 20 global football leagues, SportyBet / 1xBet / Betway / Bet365 markets &amp; live news feeds...</div>`;
+        `<div class="empty-state">Polling 20 global football leagues, bookmaker markets &amp; live news feeds...</div>`;
     }
 
     try {
@@ -336,7 +359,9 @@
       state.predictions = data.predictions || [];
       state.categoryCounts = data.category_counts || {};
       state.recentIntel = data.recent_hours_intel || {};
+      state.oddsFeed = data.odds_feed || null;
       state.justRefreshed = isForceRefresh;
+      updateOddsPricesLabel();
 
       // Expand #1 pick automatically on first load so user sees deep dive
       if (state.expandedIds.size === 0 && state.predictions.length > 0) {
@@ -353,7 +378,7 @@
       els.kpiEliteLocks.textContent = k.elite_locks_80plus ?? 0;
       els.kpiConfluenceSub.textContent = `${k.double_confluence_count ?? 0} Double-Edge Confluence matches`;
       els.kpiAvgProb.textContent = `${k.avg_win_likelihood_pct ?? 0}%`;
-      els.kpiAvgEvSub.textContent = `Avg Value Edge: +${k.avg_positive_ev_pct ?? 0}% EV vs Best Estimated Price`;
+      els.kpiAvgEvSub.textContent = `Avg Value Edge: +${k.avg_positive_ev_pct ?? 0}% EV vs Best ${state.oddsFeed && state.oddsFeed.matched > 0 ? "Live (Odds API)" : "Estimated"} Price`;
 
       const ri = state.recentIntel;
       els.kpiRecentShifts.textContent = ri.total_shifts_detected ?? 0;
@@ -617,7 +642,19 @@
 
     const books = (p.odds && p.odds.books) || {};
     const bestBook = p.odds && p.odds.best_bookmaker;
-    const bookOrder = ["SportyBet", "1xBet", "Betway", "Bet365"];
+    const isLiveOdds = p.odds && p.odds.source === "the_odds_api";
+    // Data-driven grid: live feeds may return >4 books; show up to 4, always
+    // keeping the best-priced book visible. Estimate path keeps legacy order.
+    let bookOrder = Object.keys(books).slice(0, 4);
+    if (bestBook && !bookOrder.includes(bestBook)) {
+      bookOrder = [...bookOrder.slice(0, 3), bestBook];
+    }
+    const oddsNote = isLiveOdds
+      ? `Live quotes via The Odds API${p.odds.fetched_at ? ` · fetched ${escapeHtml(String(p.odds.fetched_at).slice(11, 16))} UTC` : ""} — prices move; verify before staking.`
+      : "Model-estimated prices — not live bookmaker quotes. Verify before staking.";
+    const evTitle = isLiveOdds
+      ? "Expected value vs the best live price on The Odds API"
+      : "Expected value vs the model-estimated best price";
 
     const noEdge = !(p.kelly_stake_pct > 0);
     const stakeCash = noEdge ? 0 : Math.round((state.bankroll * p.kelly_stake_pct) / 100);
@@ -707,7 +744,7 @@
             </div>
           </div>
 
-          <!-- Col 4: 4-Bookmaker Live Odds Comparison -->
+          <!-- Col 4: Bookmaker Odds Comparison -->
           <div class="pred-odds-col">
             <div class="bookies-grid">
               ${bookOrder
@@ -724,9 +761,9 @@
                 .join("")}
             </div>
 
-            <div class="odds-note">Model-estimated prices — not live bookmaker quotes. Verify before staking.</div>
+            <div class="odds-note">${oddsNote}</div>
             <div class="ev-stake-strip tabular">
-              <span>Edge: <span class="ev-pill" title="Expected value vs the model-estimated best price">${p.ev_edge_pct >= 0 ? "+" : ""}${p.ev_edge_pct.toFixed(1)}% EV</span></span>
+              <span>Edge: <span class="ev-pill" title="${evTitle}">${p.ev_edge_pct >= 0 ? "+" : ""}${p.ev_edge_pct.toFixed(1)}% EV</span></span>
               ${stakeHtml}
               <button
                 type="button"
@@ -872,20 +909,41 @@
     }
   }
 
+  function oddsTransparencyBlock() {
+    const feed = state.oddsFeed;
+    const live = feed && feed.matched > 0;
+    if (live) {
+      const quota = feed.quota && feed.quota.remaining != null ? ` Quota remaining this month: <strong>${escapeHtml(String(feed.quota.remaining))}</strong> requests.` : "";
+      return `
+      <div class="tactical-box" style="border-color: var(--emerald-border, rgba(16,185,129,0.35));">
+        <strong>✅ Live odds feed:</strong> Prices for <strong>h2h (straight win) and Over 2.5 Goals</strong> picks are
+        <strong>live quotes from The Odds API</strong> (Pinnacle, 1xBet, Betway, William Hill and other EU/UK books,
+        fetched ${feed.fetched_at ? escapeHtml(String(feed.fetched_at).replace("T", " ").slice(0, 16)) + " UTC" : "recently"},
+        ${feed.matched} fixture${feed.matched === 1 ? "" : "s"} matched). Other markets — BTTS, corners, cards, double-chance fades — are
+        <strong>model-derived estimates</strong> anchored to the market feed and are labeled as such on each pick.
+        EV and stake suggestions use the best displayed price. Prices move constantly — verify with your bookmaker
+        before staking. Research/education use only · 18+ / play responsibly.${quota}
+      </div>`;
+    }
+    return `
+      <div class="tactical-box" style="border-color: var(--amber-border, rgba(245,158,11,0.35));">
+        <strong>⚠️ Odds transparency:</strong> The prices shown are
+        <strong>model-derived estimates</strong> anchored to a single market feed — not live bookmaker quotes.
+        (Set <code>ODDS_API_KEY</code> on the server to switch straight-win and Over 2.5 picks to live quotes from The Odds API.)
+        EV and stake suggestions are calculated against those estimates. Verify real prices and terms with your
+        bookmaker before staking. Research/education use only · 18+ / play responsibly.
+      </div>`;
+  }
+
   function populateRulesModal() {
     const cats = Object.values(state.categories || {});
     els.rulesModalContent.innerHTML = `
-      <div class="tactical-box" style="border-color: var(--amber-border, rgba(245,158,11,0.35));">
-        <strong>⚠️ Odds transparency:</strong> The SportyBet / 1xBet / Betway / Bet365 prices shown are
-        <strong>model-derived estimates</strong> anchored to a single market feed — not live bookmaker quotes.
-        EV and stake suggestions are calculated against those estimates. Verify real prices and terms with your
-        bookmaker before staking. Research/education use only · 18+ / play responsibly.
-      </div>
+      ${oddsTransparencyBlock()}
       <div class="tactical-box">
         <strong>How Win Likelihood (%) Is Computed:</strong><br/>
         <code>Logit(P_win) = 0.52·Logit(Season_70%+_Prior) + 0.48·Logit(Poisson/NegBin_Sim) + Confluence_Boost + Form_Momentum + Live_Sentiment_&_Steam</code>
         <br/><br/>
-        Every individual match is strictly ranked from <strong>#1 Highest Win Likelihood</strong> down, cross-checked against <strong>SportyBet, 1xBet, Betway, and Bet365</strong> for positive Expected Value (+EV) and Quarter-Kelly staking discipline.
+        Every individual match is strictly ranked from <strong>#1 Highest Win Likelihood</strong> down, cross-checked against the displayed bookmaker set — live EU/UK quotes via The Odds API for straight-win and Over 2.5 markets when the server key is configured, otherwise model-derived estimates — for positive Expected Value (+EV) and Quarter-Kelly staking discipline.
       </div>
       ${cats
         .map(
@@ -953,6 +1011,7 @@
         win_probability_pct: typeof pred.win_likelihood_pct === "number" ? pred.win_likelihood_pct : 0,
         best_bookie: (pred.odds && pred.odds.best_bookmaker) || "Best Available",
         best_odds: predOdds != null ? predOdds : 0,
+        odds_source: (pred.odds && pred.odds.source) || "model_estimate",
         ev_edge_pct: pred.ev_edge_pct,
         stake_action: pred.stake_action,
       });
@@ -982,6 +1041,11 @@
       const bookie = (pred.odds && pred.odds.best_bookmaker) || null;
       if (bookie && item.best_bookie !== bookie) {
         item.best_bookie = bookie;
+        changed = true;
+      }
+      const src = (pred.odds && pred.odds.source) || null;
+      if (src && item.odds_source !== src) {
+        item.odds_source = src;
         changed = true;
       }
       if (pred.pick_selection && item.recommended_market !== pred.pick_selection) {
@@ -1076,7 +1140,7 @@
         <div class="print-summary-line"><span>Potential Payout:</span><strong>${escapeHtml(state.currency)}${payout.toFixed(2)}</strong></div>
       </div>
       <div class="print-footer">Take this slip to ${escapeHtml(state.slipBookie)} to place your bet.</div>
-      <div class="print-footer" style="margin-top:4px;">Odds shown are model estimates — confirm the actual price and terms with ${escapeHtml(state.slipBookie)} before staking. 18+ / play responsibly.</div>
+      <div class="print-footer" style="margin-top:4px;">Prices are ${state.bookingSlip.every((x) => x.odds_source === "the_odds_api") ? "live quotes from The Odds API (snapshot at fetch time)" : "model estimates"} — confirm the actual price and terms with ${escapeHtml(state.slipBookie)} before staking. 18+ / play responsibly.</div>
     `;
     window.print();
   }
@@ -1086,6 +1150,11 @@
     const combinedOdds = getSlipCombinedOdds();
     const stake = Number(state.slipStake) || 0;
     const payout = stake * combinedOdds;
+    const slipOddsLive =
+      state.bookingSlip.length > 0 && state.bookingSlip.every((x) => x.odds_source === "the_odds_api");
+    const slipOddsNote = slipOddsLive
+      ? "Note: prices were live via The Odds API when fetched — verify they are still available before placing your bet."
+      : "Note: odds are model estimates — verify the actual price with your bookmaker before staking.";
     const lines = [
       `BOMBELE SLIP (${state.slipBookie})`,
       ...state.bookingSlip.map(
@@ -1093,7 +1162,7 @@
           `${i + 1}. ${item.home_team} vs ${item.away_team} — ${getSlipItemPick(item)} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
       ),
       `Selections: ${state.bookingSlip.length} | Combined Odds: ${combinedOdds.toFixed(2)} | Stake: ${state.currency}${stake.toFixed(2)} | Potential Payout: ${state.currency}${payout.toFixed(2)}`,
-      `Note: odds are model estimates — verify the actual price with your bookmaker before staking.`,
+      slipOddsNote,
     ];
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
