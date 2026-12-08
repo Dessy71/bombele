@@ -186,8 +186,8 @@ async def handle_methodology(request: web.Request) -> web.Response:
                 "detail": "After matches finish, the engine pulls the score line and final stats (corners/cards) from ESPN, grades every stored prediction (HIT / MISS / VOID), and shrink-blends observations back into the priors in data/model_calibration.json (n0=8 category/league, n0=6 team, min n=3/4). A few results never whipsaw the model; sustained miscalibration moves the next drop automatically."
             },
             {
-                "name": "Bookmaker Prices (MODEL-ESTIMATED)",
-                "detail": "The four 'bookmaker' prices shown in the UI are model-derived estimates anchored to that single feed — not live quotes from SportyBet, 1xBet, Betway or Bet365. Always verify real prices before staking."
+                "name": "Bookmaker Prices (LIVE WHEN CONFIGURED, ELSE MODEL-ESTIMATED)",
+                "detail": "The self-hosted Python pipeline does not ship with a live odds feed: the 'bookmaker' prices shown are model-derived estimates anchored to a single market feed. The Vercel deployment can serve live EU/UK quotes via The Odds API (h2h and Over 2.5 only) when ODDS_API_KEY is configured. Always verify real prices before staking."
             }
         ]
     })

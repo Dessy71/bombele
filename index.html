@@ -48,7 +48,7 @@
         <span>•</span>
         <span>Last Pre-Stake Check: <strong id="lastUpdatedLabel" class="tabular">--</strong></span>
         <span>•</span>
-        <span>Odds Prices: <strong>model-estimated</strong> (single market feed — verify with your bookmaker)</span>
+        <span>Odds Prices: <strong id="oddsModeLabel">model-estimated</strong></span>
       </div>
 
       <div class="bankroll-box">
@@ -179,7 +179,7 @@
         <button class="close-btn" data-close="matchLabModal">&times;</button>
       </div>
       <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">
-        Test any upcoming fixture + live odds from SportyBet, 1xBet, Betway, or Bet365 against your 7-category priors, Poisson/NegBin engine, and live RSS news sentiment.
+        Test any upcoming fixture + bookmaker prices (live EU/UK quotes via The Odds API when the server key is configured — otherwise clearly-labeled model estimates) against your 7-category priors, Poisson/NegBin engine, and live RSS news sentiment.
       </p>
       <div class="form-grid">
         <div class="form-field">
@@ -260,6 +260,14 @@
             <option value="1xBet">1xBet</option>
             <option value="Betway">Betway</option>
             <option value="Bet365">Bet365</option>
+            <option value="Pinnacle">Pinnacle</option>
+            <option value="William Hill">William Hill</option>
+            <option value="Bet Victor">Bet Victor</option>
+            <option value="Betsson">Betsson</option>
+            <option value="Marathonbet">Marathonbet</option>
+            <option value="Sky Bet">Sky Bet</option>
+            <option value="Ladbrokes">Ladbrokes</option>
+            <option value="Paddy Power">Paddy Power</option>
             <option value="Best Available">Best Available</option>
           </select>
         </div>
@@ -298,7 +306,8 @@
   <div id="printableSlip" class="printable-slip"></div>
 
   <footer class="site-footer">
-    StatEdge 70+ — research &amp; education tool. All probabilities and bookmaker prices are model-derived
+    StatEdge 70+ — research &amp; education tool. Probabilities are model-derived. Bookmaker prices are live quotes via The Odds API when
+    the server key is configured (straight-win and Over 2.5 markets; everything else remains model-derived estimates), otherwise all prices are model-derived
     estimates, not financial advice. Verify real odds and terms with your bookmaker before staking.
     18+ / play responsibly.
   </footer>
