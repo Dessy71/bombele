@@ -245,6 +245,8 @@ def grade_prediction(pred: Dict[str, Any], match: Dict[str, Any]) -> Dict[str, A
     Pure grading of one prediction against a finished match (+stats if any).
     hit: 1 hit, 0 miss, None void (stats unavailable / unresolvable pick).
     """
+    from .match_grid import settles
+
     home_score = match.get("home_score")
     away_score = match.get("away_score")
     if home_score is None or away_score is None:
@@ -265,16 +267,16 @@ def grade_prediction(pred: Dict[str, Any], match: Dict[str, Any]) -> Dict[str, A
     hit: Optional[int] = None
     void_reason: Optional[str] = None
 
+    # Scoreline markets settle through the SAME settles() that priced them.
     if market == "GOALS":
-        hit = 1 if total_goals >= 3 else 0
+        hit = 1 if settles("ou:2.5:over", home_score, away_score) else 0
     elif market == "BTTS":
-        hit = 1 if (home_score >= 1 and away_score >= 1) else 0
+        hit = 1 if settles("btts:yes", home_score, away_score) else 0
     elif market == "STREAK_WIN":
         if not focus:
             void_reason = "focus_side_unresolved"
         else:
-            focus_won = (focus == "home" and home_score > away_score) or (focus == "away" and away_score > home_score)
-            hit = 1 if focus_won else 0
+            hit = 1 if settles("1x2:home" if focus == "home" else "1x2:away", home_score, away_score) else 0
     elif market == "FADE":
         pick = (pred.get("pick_selection") or "").lower()
         # The big team being faded = the side with a matched BIG_TEAMS_AVOID profile,
@@ -293,8 +295,9 @@ def grade_prediction(pred: Dict[str, Any], match: Dict[str, Any]) -> Dict[str, A
             void_reason = "big_team_side_unresolved"
         else:
             big_won = (big_side == "home" and home_score > away_score) or (big_side == "away" and away_score > home_score)
+            opp_side = "away" if big_side == "home" else "home"
             if "double chance" in pick:
-                hit = 0 if big_won else 1
+                hit = 1 if settles("dc:X2" if opp_side == "away" else "dc:1X", home_score, away_score) else 0
             elif "handicap" in pick:
                 line_m = re.search(r"([+-]?\d+(?:\.\d+)?)\s*handicap", pick) or re.search(r"handicap\s*([+-]?\d+(?:\.\d+)?)", pick)
                 if not line_m:
@@ -303,10 +306,8 @@ def grade_prediction(pred: Dict[str, Any], match: Dict[str, Any]) -> Dict[str, A
                 if not line_m:
                     void_reason = "handicap_line_unparseable"
                 else:
-                    line = float(line_m.group(1))
-                    opp_score = away_score if big_side == "home" else home_score
-                    big_score = home_score if big_side == "home" else away_score
-                    hit = 1 if (opp_score + abs(line)) > big_score else 0
+                    line = abs(float(line_m.group(1)))
+                    hit = 1 if settles(f"ah:{opp_side}:+{line}", home_score, away_score) else 0
             else:
                 hit = 0 if big_won else 1  # default: opponent DC reading
     elif market == "CARDS":

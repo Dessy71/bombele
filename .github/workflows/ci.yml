@@ -20,6 +20,9 @@ jobs:
       - name: Unit tests (Node engine + API handlers)
         run: npm test
 
+      - name: Verification gates (settlement / availability / coverage / staleness / walk-forward / skill-gate)
+        run: npm run verify
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

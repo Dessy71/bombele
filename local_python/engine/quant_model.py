@@ -20,6 +20,7 @@ from .knowledge_base import (
     STAT_CATEGORIES,
     EUROPEAN_CONGESTION_ALERTS,
 )
+from .score_grid import build_score_grid_section, build_coverage_for
 
 _MODEL_CALIBRATION = load_calibration()
 
@@ -504,6 +505,22 @@ def evaluate_fixture_prediction(
     final_prob = max(56.0, min(93.5, final_prob))
 
     # Synthesize 4-bookmaker prices & calculate EV + Quarter-Kelly stake
+    # §3–§6 — one-matrix analysis + coverage spread (mirrors lib/quantEngine.js)
+    score_grid_full = build_score_grid_section(fixture, sentiment_bundle, primary.get("side"))
+    if score_grid_full.get("unavailable"):
+        score_grid = score_grid_full
+    else:
+        score_grid = {k: v for k, v in score_grid_full.items() if k != "_grid"}
+    coverage_spread = None
+    if not score_grid_full.get("unavailable"):
+        coverage_spread = build_coverage_for(score_grid_full, {
+            "market_type": market_type,
+            "pick_selection": pick_selection,
+            "home_team": h_team,
+            "away_team": a_team,
+            "side": primary.get("side"),
+        })
+
     odds_pack = synthesize_bookmaker_odds(
         event_id=fixture["event_id"],
         market_type=market_type,
@@ -558,6 +575,8 @@ def evaluate_fixture_prediction(
     return {
         "event_id": fixture["event_id"],
         "kickoff_utc": fixture["kickoff_utc"],
+        "score_grid": score_grid,
+        "coverage": coverage_spread,
         "league_code": fixture["league_code"],
         "league_name": fixture["league_name"],
         "venue": fixture.get("venue") or "",

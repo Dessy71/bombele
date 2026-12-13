@@ -538,6 +538,13 @@
       .join("");
 
     let html = `<div class="results-cal-note">Engine re-weighted from <strong>${cal.total_graded ?? 0}</strong> graded decisions${cal.as_of ? ` · last calibrated ${escapeHtml(formatTimestamp(cal.as_of))}` : ""}. Hits/misses flow back into the Beta priors (n0=8) and league/team corner &amp; card averages, so future drops reflect what actually happened.</div>`;
+    const avgPred = Number(s.avg_predicted);
+    if (decided > 0 && Number.isFinite(avgPred)) {
+      const expected = (decided * avgPred) / 100;
+      const gap = hits - expected;
+      const gapCls = gap < 0 ? "gap-bad" : "gap-good";
+      html += `<div class="results-cal-note calibration-gap ${gapCls}">Honesty check — model vs its own expectation: <strong>${hits}</strong> hits vs <strong>${expected.toFixed(1)}</strong> expected from its own probabilities (<strong>${gap >= 0 ? "+" : ""}${gap.toFixed(1)}</strong>). ${gap < 0 ? "Running BELOW its expected hit rate — over-confident; treat edges with extra suspicion." : "At or above expectation — gap still shrinks as n grows."}</div>`;
+    }
     html += catBits ? `<div class="results-chip-row">${catBits}</div>` : "";
     html += rows.length
       ? `<div class="results-list">${rows.slice(0, 80).map(resultsRowHtml).join("")}</div>`
@@ -696,6 +703,63 @@
         renderPredictions();
       });
     });
+  }
+
+  // §3–§6 — one-matrix (Dixon–Coles) honesty section + coverage spread.
+  // Absent in drops generated before this shipped; says so rather than faking it.
+  function buildOneMatrixHtml(p) {
+    const sg = p.score_grid;
+    if (!sg) {
+      return `<div class="drawer-fullwidth one-matrix"><div class="drawer-section-title">One Matrix — Dixon–Coles (pricing ≡ grading)</div><div class="om-note">This drop was generated before the one-matrix engine shipped. Regenerate the drop to see per-card grid prices here.</div></div>`;
+    }
+    if (sg.unavailable) {
+      return `<div class="drawer-fullwidth one-matrix"><div class="drawer-section-title">One Matrix — Dixon–Coles (pricing ≡ grading)</div><div class="om-note">Unavailable — ${escapeHtml(sg.reason || "insufficient team data")}. The card above still settles by its own market rules; no grid prices are claimed.</div></div>`;
+    }
+    const pct = (v) => `${(Number(v || 0) * 100).toFixed(1)}%`;
+    const mk = sg.markets || {};
+    const av = sg.availability || {};
+    const avHtml = av.inert
+      ? `<div class="om-avail om-avail-inert">Team news: <strong>not compiled</strong> — availability layer inert (NOT claimed fit). ${av.coverage ? `${av.coverage.compiled} of ${av.coverage.total} tracked clubs have compiled news` : ""}</div>`
+      : `<div class="om-avail">Team news: home ${escapeHtml(((av.home || {}).entity) || "")} <strong>${escapeHtml((av.home || {}).band || "?")}</strong> (λ ×${Number((av.home || {}).multiplier ?? 1).toFixed(2)}) · away ${escapeHtml(((av.away || {}).entity) || "")} <strong>${escapeHtml((av.away || {}).band || "?")}</strong> (λ ×${Number((av.away || {}).multiplier ?? 1).toFixed(2)}) — ${av.coverage ? `${av.coverage.compiled}/${av.coverage.total} clubs compiled` : ""}${av.coverage && av.coverage.uncovered && av.coverage.uncovered.length ? ` · uncovered: ${escapeHtml(av.coverage.uncovered.slice(0, 6).join(", "))}${av.coverage.uncovered.length > 6 ? "…" : ""} (mean-fill, never 1.0)` : ""}</div>`;
+    const mass = Number(sg.grid_mass);
+    const massOk = Math.abs(mass - 1) < 1e-6;
+    const chips = [
+      ["1 (Home)", mk["1x2:home"]], ["X (Draw)", mk["1x2:draw"]], ["2 (Away)", mk["1x2:away"]],
+      ["Over 2.5", mk["ou:2.5:over"]], ["Under 2.5", mk["ou:2.5:under"]],
+      ["BTTS Yes", mk["btts:yes"]], ["BTTS No", mk["btts:no"]],
+      ["1X (DC)", mk["dc:1X"]], ["X2 (DC)", mk["dc:X2"]],
+    ].map(([label, v]) => `<span class="om-chip"><span class="om-chip-label">${escapeHtml(label)}</span><span class="om-chip-val tabular">${pct(v)}</span></span>`).join("");
+    const sent = sg.sentiment || {};
+    return `<div class="drawer-fullwidth one-matrix">
+      <div class="drawer-section-title">One Matrix — Dixon–Coles <span class="om-mass ${massOk ? "ok" : "bad"}" title="The whole joint distribution sums to 1 — every market on this card is read off the same grid">grid mass ${Number.isFinite(mass) ? mass.toFixed(6) : "?"}${massOk ? " ✓" : " ✗"}</span></div>
+      <div class="om-meta">λ home ${Number(sg.lambda_home).toFixed(2)} · λ away ${Number(sg.lambda_away).toFixed(2)} · ρ ${sg.rho} · home factor ×${sg.home_advantage_factor} · built from ${escapeHtml(String(sg.data_source || "unknown").replace(/_/g, " "))} (season snapshot, not live xG) · Elo ${sg.elo_used ? "applied" : "unavailable — flat 1500 collapse"} · attack/defence shrunk toward league average (n-eff home ${sg.shrink_home ?? "?"}, away ${sg.shrink_away ?? "?"})</div>
+      <div class="om-chips">${chips}</div>
+      ${avHtml}
+      <div class="om-sentiment">Sentiment as a capped ±5% drift on the DIFFERENCE (never one side): home ${Number(sent.home || 0).toFixed(2)} · away ${Number(sent.away || 0).toFixed(2)} → λ drift ${Number(sent.drift_pct || 0) >= 0 ? "+" : ""}${Number(sent.drift_pct || 0).toFixed(2)}%. Availability and sentiment are shown separately on purpose — when they disagree, that disagreement is the signal.</div>
+      ${buildCoverageHtml(p)}
+    </div>`;
+  }
+
+  function buildCoverageHtml(p) {
+    const cov = p.coverage;
+    if (!cov) return ""; // non-scoreline market — no spread, honestly
+    const pct = (v) => `${(Number(v) * 100).toFixed(1)}%`;
+    const pts = (v) => `${Number(v) >= 0 ? "+" : ""}${(Number(v) * 100).toFixed(1)}pt`;
+    const clsLabel = { reinforcing: "REINFORCING", entailed: "ENTAILED (already implied — do not double-buy)", independent: "INDEPENDENT", conflicting: "CONFLICTING (needs the pick to FAIL)" };
+    const legs = cov.legs || [];
+    const shown = legs.slice(0, 8);
+    const legHtml = shown.map((l) => `
+      <div class="cov-leg cov-${escapeHtml(l.cls)}" title="${escapeHtml(clsLabel[l.cls] || l.cls)}">
+        <span class="cov-cls cov-cls-${escapeHtml(l.cls)}">${escapeHtml((l.cls || "").toUpperCase())}</span>
+        <span class="cov-label">${escapeHtml(l.label)}</span>
+        <span class="cov-nums tabular">cond ${pct(l.conditional)} · lift ${pts(l.lift)}</span>
+      </div>`).join("");
+    return `<div class="coverage-block">
+      <div class="drawer-section-title" style="margin-top:14px;">Coverage Spread — companions implied by the pick <span class="cov-pick">pick: ${escapeHtml(cov.pick_key)} (mass ${pct(cov.pick_mass)})</span></div>
+      <div class="cov-legs">${legHtml}</div>
+      ${legs.length > shown.length ? `<div class="om-note">+${legs.length - shown.length} more legs (independent/conflicting remainder)</div>` : ""}
+      <div class="cov-honesty">Entailed legs are already implied by the pick — buying them is paying twice for one opinion. Correlated legs are ONE position, not several; this spread can never be more reliable than the price it conditions on.</div>
+    </div>`;
   }
 
   function renderPredictionCardHtml(p, isStandalone = false) {
@@ -886,6 +950,7 @@
 
         <!-- Deep-Dive Pre-Stake Drawer -->
         <div class="pred-drawer">
+          ${buildOneMatrixHtml(p)}
           <div>
             <div class="drawer-section-title">Quantitative Model Decomposition</div>
             <div class="factor-bars tabular">
