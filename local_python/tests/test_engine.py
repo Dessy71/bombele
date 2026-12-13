@@ -255,9 +255,10 @@ class PipelineWindowTests(unittest.TestCase):
         w = resolve_week_window("2026-W49")
         self.assertEqual(w["week_id"], "2026-W49")
 
-    def test_unknown_week_falls_back(self):
+    def test_unknown_week_falls_back_to_current_drop(self):
+        from engine.knowledge_base import resolve_current_drop
         w = resolve_week_window("nope")
-        self.assertEqual(w["week_id"], kb.WEEKLY_DROPS[0]["week_id"])
+        self.assertEqual(w["week_id"], resolve_current_drop()["week_id"])
 
     def test_custom_window_validates(self):
         with self.assertRaises(ValueError):
@@ -271,6 +272,29 @@ class PipelineWindowTests(unittest.TestCase):
         self.assertEqual(w["end_date"], "2027-01-10")
         self.assertTrue(w["window_truncated"])
         self.assertIn("capped", w["window_note"])
+
+
+class CurrentDropTests(unittest.TestCase):
+    def test_containing_window_wins(self):
+        self.assertEqual(kb.resolve_current_drop("2026-12-08")["week_id"], "2026-W49")
+        self.assertEqual(kb.resolve_current_drop("2026-12-11")["week_id"], "2026-W50")
+        self.assertEqual(kb.resolve_current_drop("2026-12-31")["week_id"], "2026-W52")
+
+    def test_gap_picks_next_upcoming(self):
+        # 2027-W04 ends 2027-01-28; next drop is 2027-W06 (Feb 5)
+        self.assertEqual(kb.resolve_current_drop("2027-01-31")["week_id"], "2027-W06")
+
+    def test_after_season_picks_last(self):
+        self.assertEqual(kb.resolve_current_drop("2027-12-01")["week_id"], "2027-W18")
+
+    def test_before_season_picks_first(self):
+        self.assertEqual(kb.resolve_current_drop("2026-11-01")["week_id"], "2026-W49")
+
+    def test_drop_status(self):
+        d = {"start_date": "2026-12-04", "end_date": "2026-12-10"}
+        self.assertEqual(kb.drop_status_for(d, "2026-12-03"), "UPCOMING")
+        self.assertEqual(kb.drop_status_for(d, "2026-12-08"), "LIVE_ACTIVE")
+        self.assertEqual(kb.drop_status_for(d, "2026-12-11"), "COMPLETED")
 
 
 if __name__ == "__main__":

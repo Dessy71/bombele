@@ -14,6 +14,8 @@ from .knowledge_base import (
     TEAM_PROFILES,
     LEAGUE_MACRO_PROFILES,
     match_team_profile,
+    resolve_current_drop,
+    drop_status_for,
 )
 from .live_data import fetch_live_week_fixtures
 from .sentiment_engine import fetch_team_news_rss
@@ -60,7 +62,7 @@ def resolve_week_window(week_id: str, custom_start: Optional[str] = None, custom
     for w in WEEKLY_DROPS:
         if w["week_id"] == week_id:
             return w
-    return WEEKLY_DROPS[0]
+    return resolve_current_drop()
 
 
 async def generate_or_refresh_week(
@@ -199,7 +201,8 @@ def _format_response(
         cat_counts[cid] = cat_counts.get(cid, 0) + 1
 
     return {
-        "week": week_meta,
+        "week": {**week_meta, "status": drop_status_for(week_meta)},
+        "current_week_id": resolve_current_drop()["week_id"],
         "last_updated_utc": last_updated_utc,
         "refresh_count": max(1, refresh_count - 1),
         "was_live_refreshed": was_live_refreshed,

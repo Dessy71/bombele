@@ -62,3 +62,40 @@ def match_team_profile(team_name: str):
                     continue
                 return prof
     return None
+
+
+# --- CURRENT DROP AUTO-DETECTION (computed, never curated) ---
+# "Which week are we in?" is answered from the calendar, not from the static
+# `status` flag in the KB. Rules:
+#   1. the drop whose [start_date, end_date] contains today's UTC date wins;
+#   2. otherwise the next upcoming drop (smallest start_date > today);
+#   3. otherwise the final drop in the list (today is after the season window).
+from datetime import datetime, timezone as _timezone
+
+
+def _today_utc() -> str:
+    return datetime.now(_timezone.utc).date().isoformat()
+
+
+def drop_status_for(week: Dict[str, Any], today: Optional[str] = None) -> str:
+    t = today or _today_utc()
+    start, end = (week or {}).get("start_date"), (week or {}).get("end_date")
+    if not start or not end:
+        return "UPCOMING"
+    if t < start:
+        return "UPCOMING"
+    if t > end:
+        return "COMPLETED"
+    return "LIVE_ACTIVE"
+
+
+def resolve_current_drop(today: Optional[str] = None) -> Dict[str, Any]:
+    t = today or _today_utc()
+    drops = sorted(WEEKLY_DROPS, key=lambda d: d.get("start_date") or "")
+    for d in drops:
+        if (d.get("start_date") or "") <= t <= (d.get("end_date") or ""):
+            return d
+    for d in drops:
+        if (d.get("start_date") or "") > t:
+            return d
+    return drops[-1]
