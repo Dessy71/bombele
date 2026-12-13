@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 
 from .knowledge_base import TEAM_PROFILES
 from . import availability, coverage, match_grid, ratings_overlay
+from . import injury_infer
 
 _TEAM_NEWS = availability.load_team_news()
 _TEAM_NEWS_BY_CLUB = availability.group_records(_TEAM_NEWS.get("records") or [])
@@ -109,8 +110,14 @@ def build_score_grid_section(fixture: Dict[str, Any], sentiment_bundle: Optional
 
     home_entity = entity_of(h_prof, fixture.get("home_team"))
     away_entity = entity_of(a_prof, fixture.get("away_team"))
-    home_avail = avail["per_entity"].get(home_entity, {"pressure": 0, "multiplier": 1, "covered": False, "unavailable": True})
-    away_avail = avail["per_entity"].get(away_entity, {"pressure": 0, "multiplier": 1, "covered": False, "unavailable": True})
+    # Layer 4, inference half — absence-scoped RSS attached to the bundle by the
+    # generation fan-out (bundle["absence_headlines"]). Inference NEVER overrides the
+    # verified board; it caps at injury_infer's max_pressure and rides flagged.
+    absence_headlines = (sentiment_bundle or {}).get("absence_headlines") or []
+    inference = injury_infer.infer_absences(absence_headlines, fixture.get("home_team"), fixture.get("away_team"))
+    avail_merged = availability.merge_inferred(avail, inference, home_entity, away_entity)
+    home_avail = avail_merged["per_entity"].get(home_entity, {"pressure": 0, "multiplier": 1, "covered": False, "unavailable": True})
+    away_avail = avail_merged["per_entity"].get(away_entity, {"pressure": 0, "multiplier": 1, "covered": False, "unavailable": True})
 
     agg = _clamp_num((sentiment_bundle or {}).get("aggregate_sentiment"), -1.0, 1.0, 0.0)
     s_home = agg if primary_side == "home" else 0.0
@@ -160,11 +167,12 @@ def build_score_grid_section(fixture: Dict[str, Any], sentiment_bundle: Optional
         "expected_goals_home": round(m["expected_goals_home"], 3),
         "expected_goals_away": round(m["expected_goals_away"], 3),
         "availability": {
-            "inert": avail["inert"],
-            "coverage": avail["coverage"],
-            "mean_pressure": avail["mean_pressure"],
+            "inert": avail_merged["inert"],
+            "coverage": avail_merged["coverage"],
+            "mean_pressure": avail_merged["mean_pressure"],
             "home": {"entity": home_entity, **home_avail},
             "away": {"entity": away_entity, **away_avail},
+            "inference": avail_merged["inference"],
         },
         "sentiment": {
             "home": s_home,

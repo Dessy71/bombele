@@ -50,6 +50,50 @@ def _format_age(dt: Optional[datetime], now_utc: datetime) -> str:
     return f"{days}d ago"
 
 
+async def fetch_absence_news_rss(
+    session: aiohttp.ClientSession,
+    home_team: str,
+    away_team: str,
+) -> Dict[str, Any]:
+    """
+    Absence-scoped RSS query for availability inference (Layer 4). SEPARATE from the
+    sentiment feed — the top-3 sentiment headlines can crowd an injury story out, so
+    absence detection gets its own unscored, chronological look at up to 10 items.
+    Failures degrade to an empty list (inference stays inert and reports 0 headlines).
+    """
+    q = urllib.parse.quote(f'"{home_team}" OR "{away_team}" (ruled out OR injured OR suspended OR injury OR sidelined OR surgery OR "set to miss")')
+    url = f"https://news.google.com/rss/search?q={q}+when:7d&hl=en-GB&gl=GB&ceid=GB:en"
+    now_utc = datetime.now(timezone.utc)
+    headlines = []
+    try:
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=5.0)) as resp:
+            if resp.status == 200:
+                raw_xml = await resp.text()
+                root = ET.fromstring(raw_xml)
+                for item in root.findall(".//item")[:10]:
+                    raw_title = html.unescape(item.findtext("title") or "").strip()
+                    pub_str = item.findtext("pubDate") or ""
+                    link = item.findtext("link") or ""
+                    if not raw_title:
+                        continue
+                    parts = raw_title.rsplit(" - ", 1)
+                    clean_title = parts[0].strip()
+                    source = parts[1].strip() if len(parts) > 1 else "Sports Wire"
+                    dt = _parse_pub_date(pub_str)
+                    age_hours = (now_utc - dt).total_seconds() / 3600.0 if dt else 48.0
+                    headlines.append({
+                        "title": clean_title,
+                        "source": source,
+                        "age_label": _format_age(dt, now_utc),
+                        "age_hours": round(age_hours, 1),
+                        "link": link,
+                    })
+                headlines.sort(key=lambda h: h["age_hours"])
+    except Exception:
+        pass
+    return {"headlines": headlines}
+
+
 def score_headline_for_market(headline: str, category_id: str, focus_team: str, opponent_team: str) -> Dict[str, Any]:
     """
     Market-aware NLP scoring:

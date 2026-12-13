@@ -19,7 +19,7 @@ from .knowledge_base import (
 )
 from .live_data import fetch_live_week_fixtures
 from . import ratings_overlay as _ratings_overlay
-from .sentiment_engine import fetch_team_news_rss
+from .sentiment_engine import fetch_team_news_rss, fetch_absence_news_rss
 from .quant_model import evaluate_fixture_prediction
 from .snapshot_store import (
     get_latest_snapshot,
@@ -132,14 +132,18 @@ async def generate_or_refresh_week(
                 query = f'"{fx["home_team"]}" "{fx["away_team"]}"'
 
             async with sem:
-                sent_bundle = await fetch_team_news_rss(
-                    session=session,
-                    query=query,
-                    category_id=cat_id,
-                    focus_team=focus,
-                    opponent_team=opp,
-                    max_items=3
+                sent_bundle, absence = await asyncio.gather(
+                    fetch_team_news_rss(
+                        session=session,
+                        query=query,
+                        category_id=cat_id,
+                        focus_team=focus,
+                        opponent_team=opp,
+                        max_items=3
+                    ),
+                    fetch_absence_news_rss(session=session, home_team=fx["home_team"], away_team=fx["away_team"]),
                 )
+            sent_bundle["absence_headlines"] = absence["headlines"]
             return evaluate_fixture_prediction(fx, sent_bundle, overlay)
 
         evaluated = await asyncio.gather(*[_eval_one(fx) for fx in fixtures])
@@ -289,14 +293,18 @@ async def evaluate_custom_match(payload: Dict[str, Any]) -> Dict[str, Any]:
             h_prof["categories"][0] if h_prof else
             (a_prof["categories"][0] if a_prof else lg_macro["category"])
         )
-        sent = await fetch_team_news_rss(
-            session=session,
-            query=f'"{home_team}" "{away_team}"',
-            category_id=cat_id,
-            focus_team=home_team,
-            opponent_team=away_team,
-            max_items=3
+        sent, absence = await asyncio.gather(
+            fetch_team_news_rss(
+                session=session,
+                query=f'"{home_team}" "{away_team}"',
+                category_id=cat_id,
+                focus_team=home_team,
+                opponent_team=away_team,
+                max_items=3
+            ),
+            fetch_absence_news_rss(session=session, home_team=home_team, away_team=away_team),
         )
+        sent["absence_headlines"] = absence["headlines"]
 
     pred = evaluate_fixture_prediction(fx, sent, _ratings_overlay.read_ratings_overlay())
     if custom_odds:

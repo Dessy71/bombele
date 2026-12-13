@@ -189,6 +189,20 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
   the side difference) are shown separately — when they disagree, the disagreement
   is the signal. Uncovered clubs get the mean of the compiled clubs, never 1.0;
   with zero compiled the availability layer is inert and says so.
+- **Absences are also inferred from live news (opt-in, flagged).** Each card fetches a
+  dedicated absence-scoped RSS query (`"Home" OR "Away" (ruled out OR injured OR …)`, never
+  the top-3 sentiment feed). Headlines are keyword-classed (strong/medium/weak from
+  `knowledge_base.injury_inference`), attributed by distinctive club-token overlap
+  (ties = ambiguous, halved confidence), auto-expire after 240 h, and aggregate into a
+  per-club confidence with source-diversity weighting. **Below the confidence bar
+  (default 0.5) ⇒ ZERO pressure** — the signal is still shown, flagged as below bar.
+  Applied inference caps at 0.30 pressure and NEVER stacks above the verified crisis path:
+  verified clubs get verified + inferred (cap 1), uncovered clubs take max(mean-fill,
+  inferred), and an empty verified board is moved only by inference — flagged
+  `inferred:true` / `source: inferred_only`, shown with an INFERRED · unverified badge.
+  Nothing inferred is ever presented as verified. Gates: `npm run verify:injuries`
+  (synthetic, offline; both engines twin-tested; JS/Python outputs byte-identical on the
+  parity corpus).
 - **Verification gates.** `npm run verify` runs the §8 suite: staleness (current
   drop resolved from the calendar, never hardcoded), settlement round-trip
   (pricing == grading cell-for-cell), availability invariants, coverage
@@ -324,6 +338,12 @@ error responses never leak internals.
 
 ## Known limitations
 
+- Absence inference is UNVERIFIED by construction: it re-derives each generate from fresh
+  Google News RSS (no persistence — an injury announced >10 days ago disappears), club
+  aliases are not mapped ("PSG" ≠ "Paris Saint-Germain" tokens, so absence side can be
+  misattributed when both clubs are named), and confidence is a heuristic over keyword
+  classes and source diversity, not a guarantee. It caps at 0.30 pressure and is flagged
+  everywhere it acts — but it is not a team-news feed.
 - Rolling strength is enrichment blended over the curated prior, not a validated upgrade.
   The cron needs `CRON_SECRET` + Supabase configured and network access to ESPN at run time;
   until a real-data walk-forward clears the bar, nothing about the rolling blend is claimed

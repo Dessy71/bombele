@@ -1583,6 +1583,30 @@ body {
   margin: 6px 0;
 }
 .om-avail-inert { color: var(--amber); }
+.one-matrix .om-infer {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 6px 0;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--text-secondary);
+}
+.om-infer-active { border-color: var(--amber-border, var(--border-subtle)); color: var(--amber); }
+.om-infer-below { color: var(--text-secondary); }
+.om-infer-none { color: var(--text-secondary); opacity: 0.85; }
+.om-infer-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--amber-border, var(--border-subtle));
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.om-infer-badge-dim { opacity: 0.7; }
 .om-mass {
   float: right;
   font-size: 10px;
