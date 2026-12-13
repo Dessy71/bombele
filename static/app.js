@@ -17,6 +17,7 @@
     currency: "₵",
     bankroll: 1000,
     oddsFeed: null,
+    verdictMap: {},
     expandedIds: new Set(),
     intelOpen: true,
     resultsOpen: true,
@@ -423,6 +424,8 @@
         const calResp = await fetch("/api/calibration");
         if (calResp.ok) {
           renderResultsCalibrationOnly(await calResp.json());
+          state.verdictMap = {};
+          renderPredictions();
           return;
         }
         throw new Error("results API unavailable");
@@ -430,8 +433,13 @@
       if (!resp.ok) throw new Error(`/api/results responded ${resp.status}`);
       const data = await resp.json();
       state.results = data;
+      state.verdictMap = buildVerdictMap(data.rows || []);
       renderResults(data);
+      // Verdicts may repaint already-rendered pick cards (HIT/MISS fade + slip lock).
+      renderPredictions();
     } catch (err) {
+      state.verdictMap = {};
+      renderPredictions();
       els.resultsChipCount.textContent = "Not available here";
       els.resultsBody.innerHTML = `<div class="results-empty">Results &amp; calibration telemetry are served from Supabase on this deployment (<code>POST /api/grade</code>, then this panel fills in). If you self-host, run <code>local_python/server.py</code> instead — both mirror the same store.</div>`;
     }
@@ -607,6 +615,22 @@
     });
   }
 
+  const buildVerdictMap = (rows) => globalThis.StatEdgeOutcome.buildVerdictMap(rows);
+  const toScore = (v) => globalThis.StatEdgeOutcome.toScore(v);
+
+  // Games whose kickoff has passed (or that the feed reports as in-play/finished)
+  // are "taken effect": the odds grid fades with a result-tinted sweep and staking
+  // is locked. Precedence: graded verdict > score-derived provisional (goals/BTTS/
+  // straight wins) > live/awaiting-grade state. Shared implementation lives in
+  // static/outcome.js so it is unit-testable offline.
+  function predictionOutcome(p) {
+    return globalThis.StatEdgeOutcome.predictionOutcome(state.verdictMap || {}, p);
+  }
+
+  function predictionStarted(p) {
+    return predictionOutcome(p) !== null;
+  }
+
   function renderKickoffFilter() {
     if (!els.kickoffDayFilter) return;
     const total = state.predictions.length;
@@ -713,6 +737,19 @@
 
     const bd = p.breakdown || {};
     const headlines = (p.sentiment && p.sentiment.headlines) || [];
+    // Taken effect? (kickoff passed / live / finished / graded) — locks staking and fades the grid.
+    const outcome = predictionOutcome(p);
+    const started = outcome !== null;
+    const inSlip = state.bookingSlip.some((x) => x.event_id === p.event_id);
+    const statusChip = started
+      ? `<span class="status-chip tabular" title="${escapeHtml(outcome.title)}">${escapeHtml(p.status_desc || (p.status_state === "in" ? "In Play" : "Taken Effect"))}</span>`
+      : "";
+    const hsScore = toScore(p.home_score);
+    const asScore = toScore(p.away_score);
+    const scoreChip =
+      hsScore !== null && asScore !== null
+        ? `<span class="status-chip tabular" style="color:var(--text-primary); border-color:var(--border-strong); font-size:10.5px; padding:1px 9px;" title="Match score">${hsScore} - ${asScore}</span>`
+        : "";
 
     return `
       <article id="pred-${escapeHtml(p.event_id)}" class="pred-card tier-${escapeHtml(p.tier_code)} ${
@@ -735,6 +772,8 @@
               <span class="league-tag">${escapeHtml(p.league_name)}</span>
               <span>•</span>
               <span class="tabular">${escapeHtml(formatKickoff(p.kickoff_utc))}</span>
+              ${statusChip}
+              ${scoreChip}
               ${
                 p.has_confluence
                   ? `<span class="confluence-badge">⚡ 2x STAT CONFLUENCE</span>`
@@ -794,7 +833,12 @@
           </div>
 
           <!-- Col 4: Bookmaker Odds Comparison -->
-          <div class="pred-odds-col">
+          <div class="pred-odds-col ${started ? "has-outcome" : ""}">
+            ${
+              outcome
+                ? `<div class="outcome-fade outcome-${outcome.kind}" title="${escapeHtml(outcome.title)}"><span class="outcome-tag outcome-tag-${outcome.kind}">${escapeHtml(outcome.label)}</span></div>`
+                : ""
+            }
             <div class="bookies-grid">
               ${bookOrder
                 .map((bName) => {
@@ -814,11 +858,28 @@
             <div class="ev-stake-strip tabular">
               <span>Edge: <span class="ev-pill" title="${evTitle}">${p.ev_edge_pct >= 0 ? "+" : ""}${p.ev_edge_pct.toFixed(1)}% EV</span></span>
               ${stakeHtml}
-              <button
-                type="button"
-                class="btn-slip ${state.bookingSlip.some((x) => x.event_id === p.event_id) ? "in-slip" : ""}"
-                data-slip-id="${escapeHtml(p.event_id)}"
-              >${state.bookingSlip.some((x) => x.event_id === p.event_id) ? "✓ In Slip" : "+ Add to Slip"}</button>
+              ${
+                started
+                  ? inSlip
+                    ? `<button
+                        type="button"
+                        class="btn-slip in-slip"
+                        data-slip-id="${escapeHtml(p.event_id)}"
+                        title="Game already started — click to remove from your slip"
+                      >✓ In Slip</button>`
+                    : `<button
+                        type="button"
+                        class="btn-slip btn-slip-locked"
+                        disabled
+                        aria-disabled="true"
+                        title="This game has already kicked off — staking is closed"
+                      >🔒 Game started</button>`
+                  : `<button
+                        type="button"
+                        class="btn-slip ${inSlip ? "in-slip" : ""}"
+                        data-slip-id="${escapeHtml(p.event_id)}"
+                      >${inSlip ? "✓ In Slip" : "+ Add to Slip"}</button>`
+              }
             </div>
           </div>
         </div>
@@ -1049,6 +1110,8 @@
     } else {
       const pred = state.predictions.find((p) => p.event_id === eventId);
       if (!pred) return;
+      // Staking is closed once the game has taken effect.
+      if (predictionStarted(pred)) return;
       // NOTE: prediction payloads use win_likelihood_pct and nest odds under pred.odds —
       // reading top-level best_odds/win_probability_pct (as an earlier version did)
       // silently wrote 1.50 / 0.0% into every slip item.
