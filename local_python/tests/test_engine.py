@@ -297,5 +297,78 @@ class CurrentDropTests(unittest.TestCase):
         self.assertEqual(kb.drop_status_for(d, "2026-12-11"), "COMPLETED")
 
 
+class ChildrenMarketTests(unittest.TestCase):
+    """§6b — subset ("children") markets: every child settles when the pick settles."""
+
+    def setUp(self):
+        from engine import match_grid as mg, coverage as cov
+        self.mg = mg
+        self.cov = cov
+        self.grid = mg.build_grid(1.6, 1.3)
+
+    def test_child_keys_settle_sanely(self):
+        settles = self.mg.settles
+        self.assertFalse(settles("ou:0.5:over", 0, 0))
+        self.assertTrue(settles("ou:0.5:over", 1, 0))
+        self.assertTrue(settles("ou:0.5:under", 0, 0))
+        self.assertFalse(settles("ou:1.5:over", 1, 0))
+        self.assertTrue(settles("ou:1.5:over", 1, 1))
+        self.assertTrue(settles("tt:home:0.5:over", 1, 0))
+        self.assertFalse(settles("tt:home:0.5:over", 0, 3))
+        self.assertTrue(settles("tt:home:0.5:under", 0, 3))
+        self.assertFalse(settles("tt:away:0.5:over", 0, 0))
+        self.assertTrue(settles("tt:away:0.5:over", 4, 1))
+        # pre-existing behaviour unchanged
+        self.assertTrue(settles("ou:2.5:over", 2, 1))
+        self.assertTrue(settles("tt:home:3.5:over", 4, 0))
+        with self.assertRaises(ValueError):
+            settles("ou:bogus", 1, 1)
+
+    def test_btts_yes_children_are_the_guaranteed_subsets(self):
+        out = self.cov.children_spread(self.grid, "btts:yes")
+        keys = {l["key"] for l in out["legs"]}
+        for expected in ("tt:home:0.5:over", "tt:away:0.5:over", "ou:1.5:over", "ou:0.5:over"):
+            self.assertIn(expected, keys)
+        for leg in out["legs"]:
+            self.assertAlmostEqual(leg["conditional"], 1.0, places=9)
+            self.assertTrue(leg["implied_by_pick"])
+
+    def test_children_are_exactly_the_superset_scorelines(self):
+        pool = [*self.mg.MARKET_KEYS, *self.mg.CHILD_MARKET_KEYS]
+        for pick_key in ("1x2:home", "1x2:away", "1x2:draw", "dc:1X", "dc:X2", "dc:12",
+                         "ou:2.5:over", "ou:2.5:under", "btts:yes", "btts:no"):
+            out = self.cov.children_spread(self.grid, pick_key)
+            pick_mass = self.mg.price_from_grid(self.grid, pick_key)
+            true_children = []
+            for key in pool:
+                if key == pick_key:
+                    continue
+                joint = 0.0
+                for x in range(10):
+                    for y in range(10):
+                        if self.mg.settles(pick_key, x, y) and self.mg.settles(key, x, y):
+                            joint += self.grid[x][y]
+                if abs(joint - pick_mass) <= 1e-9:
+                    true_children.append(key)
+            self.assertEqual(sorted(l["key"] for l in out["legs"]), sorted(true_children), pick_key)
+
+    def test_children_can_hit_while_pick_misses(self):
+        out = self.cov.children_spread(self.grid, "btts:yes")
+        over15 = next(l for l in out["legs"] if l["key"] == "ou:1.5:over")
+        self.assertIsNotNone(over15)
+        child_only = sum(
+            1 for x in range(10) for y in range(10)
+            if self.mg.settles("ou:1.5:over", x, y) and not self.mg.settles("btts:yes", x, y)
+        )
+        self.assertGreater(child_only, 0)
+
+    def test_pick_never_its_own_child_and_empty_when_nothing_entailed(self):
+        out = self.cov.children_spread(self.grid, "dc:12")
+        self.assertNotIn("dc:12", [l["key"] for l in out["legs"]])
+        under25 = self.cov.children_spread(self.grid, "ou:2.5:under")["legs"]
+        self.assertEqual(sorted(l["key"] for l in under25), ["tt:away:3.5:under", "tt:home:3.5:under"])
+        self.assertEqual(self.cov.children_spread(self.grid, "btts:no")["legs"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

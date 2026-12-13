@@ -10,6 +10,7 @@ const SCRIPTS = [
   "scripts/verify-settlement.js",
   "scripts/verify-availability.js",
   "scripts/verify-coverage.js",
+  "scripts/verify-children.js",
   "scripts/verify-walkforward.js",
   "scripts/verify-skill-gate.js",
   "scripts/verify-reconciliation.js",

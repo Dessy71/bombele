@@ -762,6 +762,35 @@
     </div>`;
   }
 
+  // §6b — Children markets: the SUBSET of markets settled by the pick's
+  // scorelines. Every child hits if the pick hits — but any child can hit while
+  // the pick misses (2:0 vs a BTTS Yes pick). Pre-game only; absent in drops
+  // generated before this shipped (says nothing rather than faking it).
+  function buildChildrenRow(p, started) {
+    if (started) return "";
+    const c = p.children;
+    if (!c) return "";
+    const kids = Array.isArray(c.legs) ? c.legs : [];
+    const pct = (v) => `${(Number(v || 0) * 100).toFixed(0)}%`;
+    if (!kids.length) {
+      return `<div class="children-row children-empty" title="No subset market is settled by this pick in every scoreline — nothing is guaranteed beyond the pick itself.">
+        <span class="children-label">CHILDREN</span>
+        <span class="children-none">None — no companion market is guaranteed by this pick</span>
+      </div>`;
+    }
+    const chips = kids
+      .map(
+        (l) =>
+          `<span class="children-chip tabular" title="${escapeHtml(l.key)} — conditional 100% given the pick settles. One correlated position, not extra value.">${escapeHtml(l.label)} <b>${pct(l.prob)}</b></span>`
+      )
+      .join("");
+    return `<div class="children-row" title="Children are subset markets settled by the pick's scorelines. All hit if the pick hits; any can hit while the pick misses.">
+      <span class="children-label" title="Joint mass == pick mass — conditional equals 1, not merely correlated">CHILDREN · ALL HIT IF PICK HITS</span>
+      <span class="children-chips">${chips}</span>
+      <span class="children-note">Subsets — safer prices, still one correlated position.</span>
+    </div>`;
+  }
+
   function renderPredictionCardHtml(p, isStandalone = false) {
     const isExpanded = isStandalone || state.expandedIds.has(p.event_id);
     const isTrap = p.category_id === "BIG_TEAMS_AVOID";
@@ -889,6 +918,8 @@
                   : ""
               }
             </div>
+
+            ${buildChildrenRow(p, started)}
 
             <div class="action-row">
               <span class="stake-verdict tone-${escapeHtml(p.stake_action_tone)}">● ${escapeHtml(p.stake_action)}</span>

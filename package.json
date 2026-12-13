@@ -15,6 +15,7 @@
     "verify:settlement": "node scripts/verify-settlement.js",
     "verify:availability": "node scripts/verify-availability.js",
     "verify:coverage": "node scripts/verify-coverage.js",
+    "verify:children": "node scripts/verify-children.js",
     "verify:walkforward": "node scripts/verify-walkforward.js",
     "verify:staleness": "node scripts/verify-staleness.js",
     "verify:reconciliation": "node scripts/verify-reconciliation.js",

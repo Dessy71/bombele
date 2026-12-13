@@ -174,6 +174,16 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
   entailed → independent → conflicting), never by the raw conditional. Entailed
   legs are already implied by the pick — buying them pays twice. Correlated legs
   are ONE position, not several.
+- **Children markets.** The card itself (pre-kickoff) lists the pick's **children**:
+  the *subset* markets settled by every scoreline the pick settles on —
+  `joint mass == pick mass`, at conditional exactly 1 (`lib/coverage.js`
+  `childrenSpread`; `npm run verify:children` proves the identity brute-force,
+  complete — nothing returned that isn't implied, nothing implied left out).
+  Example: a BTTS Yes pick shows *Over 1.5*, *Home to score*, *Away to score* —
+  all must land if the pick lands. Children are lower-priced subsets, **not**
+  free value: any child can hit while the pick misses (2:0 on a BTTS pick), and
+  one pick + its children is ONE correlated position. Picks with no entailable
+  companions (corners/cards, BTTS No) show no children row — explicitly.
 - **Layers 4 & 5 are separate on purpose.** Availability (`data/team_news.json`,
   hand-compiled; decayed against the event date) and sentiment (capped ±5% drift on
   the side difference) are shown separately — when they disagree, the disagreement
