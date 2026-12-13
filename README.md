@@ -161,6 +161,41 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
   Quarter-Kelly stake is **0 whenever EV ≤ 0** (the UI shows "No stake · no
   model edge" instead of inventing a stake).
 
+## One matrix, every market (Dixon–Coles) & the verification gates
+
+- **One grid.** All scoreline markets (1X2, double chance, over/under 2.5, BTTS,
+  correct score, handicaps, team totals) are priced by summing over the SAME 10×10
+  Dixon–Coles matrix (`lib/matchGrid.js` / `local_python/engine/match_grid.py`).
+  `settles(marketKey, home, away)` is the single settlement implementation used by
+  BOTH the pricing path and the grader (`lib/grading.js` / `engine/grader.py`) —
+  a pricing bug cannot hide behind a matching grading bug.
+- **Coverage spread.** Expand any card → *Coverage Spread* lists companion markets
+  conditioned on the pick being correct, classified by **lift** (reinforcing →
+  entailed → independent → conflicting), never by the raw conditional. Entailed
+  legs are already implied by the pick — buying them pays twice. Correlated legs
+  are ONE position, not several.
+- **Layers 4 & 5 are separate on purpose.** Availability (`data/team_news.json`,
+  hand-compiled; decayed against the event date) and sentiment (capped ±5% drift on
+  the side difference) are shown separately — when they disagree, the disagreement
+  is the signal. Uncovered clubs get the mean of the compiled clubs, never 1.0;
+  with zero compiled the availability layer is inert and says so.
+- **Verification gates.** `npm run verify` runs the §8 suite: staleness (current
+  drop resolved from the calendar, never hardcoded), settlement round-trip
+  (pricing == grading cell-for-cell), availability invariants, coverage
+  determinism/classification, walk-forward leakage (snapshot for event n cannot
+  see event n), and the side-market skill gate (validated ≥ +2% Brier skill with
+  |calibration gap| ≤ 5%, promising ≥ +0.5%, otherwise NO PRICE). Gates exit
+  non-zero on failure. Blocks needing data that is not in-repo
+  (`data/results_history.json`, `data/official_table.json`) report SKIP, never a
+  fake pass; `node scripts/backtest.js` prints honest per-market verdicts once a
+  history file exists (`node scripts/fetch-history.js --from … --to …` where ESPN
+  is reachable). **Until a walk-forward clears the bar, nothing is claimed as
+  validated — the model's committed accuracy is whatever `/api/results` reports,
+  including its negative calibration gap.**
+- **What this does NOT claim.** Goal prices are cross-check telemetry, not an
+  edge claim vs the books. Synthetic/estimated odds are labelled as such in the
+  UI. Team news has no scraper — it is curated by hand with per-record sourcing.
+
 ## Post-match grading & self-calibration
 
 Once a match finishes, the engine can grade its own prediction and fold the result back

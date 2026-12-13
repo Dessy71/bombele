@@ -1,0 +1,10 @@
+{
+ "meta": {
+  "schema_version": 1,
+  "source": "hand-compiled — official squad lists / club statements preferred; aggregators for facts only",
+  "as_of": null,
+  "coverage_note": "Team news is compiled per club with per-record sourcing. Clubs without a compiled record are UNCOVERED — never assumed fully fit (they receive the mean availability of the compiled clubs at analysis time). Silence in the board means “not compiled”, never “fully fit”.",
+  "instructions": "Add one entry per absentee: {entity_club, player, impact (0..1), reason, since, expected_return (ISO date or null), status (out|doubtful|returned), source, date}. Returns are first-class records, not just absences."
+ },
+ "records": []
+}
