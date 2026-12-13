@@ -2,10 +2,11 @@
 Lift-driven classification (never the raw conditional); pick is never its own leg;
 correlated legs are ONE position. Brute-force recomputation must match coverage_spread."""
 
-from .match_grid import settles, price_from_grid, MARKET_KEYS
+from .match_grid import settles, price_from_grid, MARKET_KEYS, CHILD_MARKET_KEYS
 import re
 
 GRID_SIZE = 10
+ENTAIL_ABS_TOL = 1e-9
 
 LEG_LABELS = {
     "1x2:home": "Home win (1)",
@@ -27,6 +28,18 @@ LEG_LABELS = {
     "tt:away:3.5:over": "Away 4+ goals (team total)",
     "tt:away:3.5:under": "Away 0–3 goals (team total)",
 }
+
+CHILD_LEG_LABELS = {
+    "ou:0.5:over": "Over 0.5 goals (at least one goal)",
+    "ou:0.5:under": "Under 0.5 goals (0-0)",
+    "ou:1.5:over": "Over 1.5 goals",
+    "ou:1.5:under": "Under 1.5 goals (0 or 1)",
+    "tt:home:0.5:over": "Home to score (1+)",
+    "tt:home:0.5:under": "Home fails to score",
+    "tt:away:0.5:over": "Away to score (1+)",
+    "tt:away:0.5:under": "Away fails to score",
+}
+ALL_LEG_LABELS = {**LEG_LABELS, **CHILD_LEG_LABELS}
 
 SORT_ORDER = {"reinforcing": 0, "entailed": 1, "independent": 2, "conflicting": 3}
 
@@ -83,6 +96,45 @@ def coverage_spread(grid, pick_key):
             "Conditional on the pick being correct — the spread inherits the pick's error bars.",
             "Correlated legs are ONE position, not several; there is no extra value here.",
             "Entailed legs are already implied by the pick — buying them is paying twice for one opinion.",
+        ],
+    }
+
+
+def children_spread(grid, pick_key):
+    """Children markets — the SUBSET markets of a pick.
+
+    A leg is a child of the pick iff every scoreline the pick settles on is also
+    a settling scoreline of the leg (joint mass == pick mass, within tolerance).
+    Child ⇏ pick: a child can hit while the pick misses (2:0 on a BTTS Yes pick).
+    Only ENTAILMENTS are children — a 90% conditional is NOT enough. Candidates =
+    MARKET_KEYS ∪ CHILD_MARKET_KEYS. Deterministic (prob desc, then key asc).
+    """
+    pick_mass = price_from_grid(grid, pick_key)
+    legs = []
+    if pick_mass > 0:
+        for key in [*MARKET_KEYS, *CHILD_MARKET_KEYS]:
+            if key == pick_key:
+                continue
+            joint = joint_mass(grid, pick_key, key)
+            if abs(joint - pick_mass) <= ENTAIL_ABS_TOL:
+                legs.append({
+                    "key": key,
+                    "label": ALL_LEG_LABELS.get(key, key),
+                    "prob": price_from_grid(grid, key),
+                    "conditional": joint / pick_mass if pick_mass > 0 else 1.0,
+                    "cls": "entailed",
+                    "implied_by_pick": True,
+                })
+    legs.sort(key=lambda l: (-l["prob"], l["key"]))
+    return {
+        "pick_key": pick_key,
+        "pick_mass": pick_mass,
+        "legs": legs,
+        "notes": [
+            "Children settle on a SUBSET of the pick's scorelines — all of them hit if the pick hits.",
+            "A child can hit while the pick misses — subsets are lower-priced, never free value.",
+            "One correlated position, not several; children carry no information beyond the pick.",
+            "Conditional on the model grid, which is not yet validated on real historical results.",
         ],
     }
 

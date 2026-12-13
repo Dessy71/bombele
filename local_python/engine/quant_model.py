@@ -21,6 +21,7 @@ from .knowledge_base import (
     EUROPEAN_CONGESTION_ALERTS,
 )
 from .score_grid import build_score_grid_section, build_coverage_for
+from . import coverage
 
 _MODEL_CALIBRATION = load_calibration()
 
@@ -512,14 +513,18 @@ def evaluate_fixture_prediction(
     else:
         score_grid = {k: v for k, v in score_grid_full.items() if k != "_grid"}
     coverage_spread = None
+    children_spread = None
     if not score_grid_full.get("unavailable"):
-        coverage_spread = build_coverage_for(score_grid_full, {
+        pred_key_input = {
             "market_type": market_type,
             "pick_selection": pick_selection,
             "home_team": h_team,
             "away_team": a_team,
             "side": primary.get("side"),
-        })
+        }
+        coverage_spread = build_coverage_for(score_grid_full, pred_key_input)
+        if coverage_spread is not None:
+            children_spread = coverage.children_spread(score_grid_full["_grid"], coverage_spread["pick_key"])
 
     odds_pack = synthesize_bookmaker_odds(
         event_id=fixture["event_id"],
@@ -577,6 +582,7 @@ def evaluate_fixture_prediction(
         "kickoff_utc": fixture["kickoff_utc"],
         "score_grid": score_grid,
         "coverage": coverage_spread,
+        "children": children_spread,
         "league_code": fixture["league_code"],
         "league_name": fixture["league_name"],
         "venue": fixture.get("venue") or "",

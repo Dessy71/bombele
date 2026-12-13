@@ -62,8 +62,9 @@ def build_grid(lam_h, lam_a, rho=RHO):
     return grid
 
 
+_OU_RE = re.compile(r"^ou:(\d+(?:\.\d+)?):(over|under)$")
 _AH_RE = re.compile(r"^ah:(home|away):\+(\d+)(?:\.(\d+))?$")
-_TT_RE = re.compile(r"^tt:(home|away):3\.5:(over|under)$")
+_TT_RE = re.compile(r"^tt:(home|away):(\d+(?:\.\d+)?):(over|under)$")
 _CS_RE = re.compile(r"^cs:(\d+):(\d+)$")
 
 
@@ -85,10 +86,11 @@ def settles(market_key, home_score, away_score):
         return as_ >= hs
     if market_key == "dc:12":
         return hs != as_
-    if market_key == "ou:2.5:over":
-        return hs + as_ >= 3
-    if market_key == "ou:2.5:under":
-        return hs + as_ <= 2
+    ou = _OU_RE.match(market_key)
+    if ou:
+        line = float(ou.group(1))
+        total = hs + as_
+        return total > line if ou.group(2) == "over" else total < line
     if market_key == "btts:yes":
         return hs >= 1 and as_ >= 1
     if market_key == "btts:no":
@@ -100,7 +102,7 @@ def settles(market_key, home_score, away_score):
     tt = _TT_RE.match(market_key)
     if tt:
         goals = hs if tt.group(1) == "home" else as_
-        return goals >= 4 if tt.group(2) == "over" else goals <= 3
+        return goals > float(tt.group(2)) if tt.group(3) == "over" else goals < float(tt.group(2))
     cs = _CS_RE.match(market_key)
     if cs:
         return hs == float(cs.group(1)) and as_ == float(cs.group(2))
@@ -123,6 +125,16 @@ MARKET_KEYS = [
     "btts:yes", "btts:no",
     "ah:home:+1.5", "ah:home:+2.0", "ah:away:+1.5", "ah:away:+2.0",
     "tt:home:3.5:over", "tt:home:3.5:under", "tt:away:3.5:over", "tt:away:3.5:under",
+]
+
+# Subset ("children") markets — never pickable, settleable from the same grid so
+# the card can show which companion markets are entailed by a pick. Kept OUT of
+# MARKET_KEYS: pricing payload telemetry stays as specced.
+CHILD_MARKET_KEYS = [
+    "ou:0.5:over", "ou:0.5:under",
+    "ou:1.5:over", "ou:1.5:under",
+    "tt:home:0.5:over", "tt:home:0.5:under",
+    "tt:away:0.5:over", "tt:away:0.5:under",
 ]
 
 

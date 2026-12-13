@@ -79,6 +79,29 @@ function compare(jsPred, pyPred, caseId, failures) {
       failures.push(`${caseId}: ${key} out of tolerance (node=${a}, py=${b}, tol=${tol})`);
     }
   }
+  // Children spread (one-matrix): same pick market, same leg set/order, same prices
+  const ca = get(jsPred, "children");
+  const cb = get(pyPred, "children");
+  if (!ca !== !cb) {
+    failures.push(`${caseId}: children missing on one engine (node=${ca ? "set" : "null"}, py=${cb ? "set" : "null"})`);
+  } else if (ca && cb) {
+    if (ca.pick_key !== cb.pick_key) {
+      failures.push(`${caseId}: children pick_key differs (node=${ca.pick_key}, py=${cb.pick_key})`);
+    }
+    const keysA = (ca.legs || []).map((l) => l.key).join(",");
+    const keysB = (cb.legs || []).map((l) => l.key).join(",");
+    if (keysA !== keysB) {
+      failures.push(`${caseId}: children legs differ\n    node: ${keysA}\n    py:   ${keysB}`);
+    } else {
+      for (let i = 0; i < ca.legs.length; i++) {
+        const x = ca.legs[i];
+        const y = cb.legs[i];
+        if (Math.abs(x.prob - y.prob) > 1e-9 || Math.abs(x.conditional - y.conditional) > 1e-9) {
+          failures.push(`${caseId}: children leg ${x.key} diverges (node=${JSON.stringify(x)}, py=${JSON.stringify(y)})`);
+        }
+      }
+    }
+  }
   // Invariant: never recommend a stake when the model sees no edge
   for (const p of [jsPred, pyPred]) {
     if (p.ev_edge_pct <= 0 && p.kelly_stake_pct !== 0) {
