@@ -1,4 +1,4 @@
-const { WEEKLY_DROPS, generateOrRefreshWeek } = require("../lib/quantEngine");
+const { WEEKLY_DROPS, generateOrRefreshWeek, resolveCurrentDrop } = require("../lib/quantEngine");
 const { normalizeDateWindow } = require("../lib/params");
 const { allowRequest, clientKey } = require("../lib/rateLimit");
 const { applyCors, methodNotAllowed, badRequest, tooManyRequests, serverError } = require("../lib/http");
@@ -17,7 +17,7 @@ module.exports = async function handler(req, res) {
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const weekId = body.week_id || WEEKLY_DROPS[0].week_id;
+    const weekId = body.week_id || (resolveCurrentDrop() || WEEKLY_DROPS[0]).week_id;
     const win = normalizeDateWindow(body.start_date || null, body.end_date || null);
     if (!win.ok) return badRequest(res, win.error);
 

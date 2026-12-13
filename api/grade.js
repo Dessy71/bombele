@@ -1,4 +1,4 @@
-const { WEEKLY_DROPS } = require("../lib/quantEngine");
+const { WEEKLY_DROPS, resolveCurrentDrop } = require("../lib/quantEngine");
 const { normalizeDateWindow } = require("../lib/params");
 const { allowRequest, clientKey } = require("../lib/rateLimit");
 const { applyCors, methodNotAllowed, badRequest, tooManyRequests, serverError } = require("../lib/http");
@@ -14,7 +14,7 @@ function resolveWindow(weekId, customStart, customEnd) {
   if (customStart && customEnd) {
     return { weekId: `CUSTOM-${customStart}`, start: customStart, end: customEnd };
   }
-  const match = WEEKLY_DROPS.find((w) => w.week_id === weekId) || WEEKLY_DROPS[0];
+  const match = WEEKLY_DROPS.find((w) => w.week_id === weekId) || resolveCurrentDrop() || WEEKLY_DROPS[0];
   return { weekId: match.week_id, start: match.start_date, end: match.end_date };
 }
 
@@ -35,7 +35,7 @@ module.exports = async function handler(req, res) {
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const wantWeek = body.week_id || WEEKLY_DROPS[0].week_id;
+    const wantWeek = body.week_id || (resolveCurrentDrop() || WEEKLY_DROPS[0]).week_id;
     const win = normalizeDateWindow(body.start_date || null, body.end_date || null);
     if (!win.ok) return badRequest(res, win.error);
     const window = resolveWindow(wantWeek, win.start, win.end);

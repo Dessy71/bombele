@@ -143,6 +143,17 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
 - **Parity gate.** `npm run test:parity` evaluates shared fixtures through both engines and
   fails if any comparable output (probability, pick, tier, odds, stake) diverges beyond
   float tolerance. Run it after touching either engine or the data file.
+- **Current drop is calendar-resolved, never curated.** `resolveCurrentDrop()` /
+  `resolve_current_drop()` compute which drop to show from today's UTC date: the window
+  containing today wins, otherwise the next upcoming drop, otherwise the last one. Week
+  statuses (`LIVE_ACTIVE` / `UPCOMING` / `COMPLETED`) are computed the same way at read
+  time — the hand-maintained `status` flag in `knowledge_base.json` is ignored. Both the
+  UI selector and the server-side default (`/api/predictions`, `/api/refresh`, `/api/grade`)
+  use it, so the dashboard never silently rewinds to last week's drop.
+- **Kickoff-day filter.** The predictions list carries a filter strip of every kickoff
+  date in the loaded drop (with counts, UTC, weekday shown) — pick e.g. only Saturday and
+  the whole grid (stake amounts, slip math, filters) re-ranks instantly. The choice
+  persists across in-week refreshes and resets on week/custom-window changes.
 - **Prediction pipeline.** Triggered stat rules are ranked by category priority, then
   fused: `logit(P) = 0.52·logit(prior) + 0.48·logit(sim) + confluence + form + congestion
   + sentiment/steam`, clamped to [56%, 93.5%]. EV is computed against the best displayed

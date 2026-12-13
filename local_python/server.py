@@ -13,6 +13,8 @@ from engine.knowledge_base import (
     STAT_CATEGORIES,
     TEAM_PROFILES,
     LEAGUE_MACRO_PROFILES,
+    resolve_current_drop,
+    drop_status_for,
 )
 from engine.pipeline import (
     generate_or_refresh_week,
@@ -55,7 +57,8 @@ async def handle_index(request: web.Request) -> web.Response:
 
 async def handle_weeks(request: web.Request) -> web.Response:
     return web.json_response({
-        "weeks": WEEKLY_DROPS,
+        "weeks": [{**w, "status": drop_status_for(w)} for w in WEEKLY_DROPS],
+        "current_week_id": resolve_current_drop()["week_id"],
         "categories": STAT_CATEGORIES,
         "tracked_teams_count": len(TEAM_PROFILES),
         "tracked_leagues_count": len(LEAGUE_MACRO_PROFILES),
@@ -75,7 +78,7 @@ async def handle_weeks(request: web.Request) -> web.Response:
 
 
 async def handle_predictions(request: web.Request) -> web.Response:
-    week_id = request.query.get("week_id", WEEKLY_DROPS[0]["week_id"])
+    week_id = request.query.get("week_id", resolve_current_drop()["week_id"])
     custom_start = request.query.get("start_date")
     custom_end = request.query.get("end_date")
     try:
@@ -99,7 +102,7 @@ async def handle_refresh(request: web.Request) -> web.Response:
         body = {}
     if not isinstance(body, dict):
         body = {}
-    week_id = body.get("week_id") or WEEKLY_DROPS[0]["week_id"]
+    week_id = body.get("week_id") or resolve_current_drop()["week_id"]
     custom_start = body.get("start_date")
     custom_end = body.get("end_date")
     try:
@@ -136,7 +139,7 @@ async def handle_grade(request: web.Request) -> web.Response:
         body = {}
     if not isinstance(body, dict):
         body = {}
-    week_id = body.get("week_id") or WEEKLY_DROPS[0]["week_id"]
+    week_id = body.get("week_id") or resolve_current_drop()["week_id"]
     custom_start = body.get("start_date")
     custom_end = body.get("end_date")
     try:
@@ -197,7 +200,7 @@ async def on_startup(app: web.Application):
     # Pre-warm the active matchweek drop so initial load is instant
     async def _warm():
         try:
-            await generate_or_refresh_week(WEEKLY_DROPS[0]["week_id"], force_refresh=True)
+            await generate_or_refresh_week(resolve_current_drop()["week_id"], force_refresh=True)
         except Exception:
             pass
     asyncio.create_task(_warm())

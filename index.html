@@ -22,7 +22,7 @@
       </div>
 
       <div class="header-controls">
-        <select id="weekSelector" class="control-select" title="Select Weekly Prediction Drop"></select>
+        <select id="weekSelector" class="control-select" title="Current drop is auto-detected from today's date — pick any other drop to view it"></select>
         <button id="customWeekBtn" class="btn btn-secondary" title="Pick any custom matchweek dates">📅 Custom Week</button>
         <button id="matchLabBtn" class="btn btn-secondary" title="Score any match &amp; odds on demand">🧪 Match Lab</button>
         <button id="rulesModalBtn" class="btn btn-secondary" title="View your 7 core stat edges &amp; model weights">📐 7-Stat Model</button>
@@ -116,8 +116,9 @@
       <div class="intel-body" id="resultsBody"></div>
     </section>
 
-    <!-- Category & Threshold Filter Toolbar -->
+    <!-- Kickoff-Day & Category Filter Toolbar -->
     <section class="filter-bar">
+      <div class="kickoff-filter" id="kickoffDayFilter"></div>
       <div class="category-pills" id="categoryPills"></div>
 
       <div class="secondary-filters">

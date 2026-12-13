@@ -4,7 +4,7 @@
     categories: {},
     teams: [],
     macroLeagues: [],
-    activeWeekId: "2026-W49",
+    activeWeekId: null,
     customStart: null,
     customEnd: null,
     predictions: [],
@@ -12,6 +12,7 @@
     recentIntel: null,
     selectedCategory: "ALL",
     minProb: 0,
+    kickoffDay: "ALL",
     searchQuery: "",
     currency: "₵",
     bankroll: 1000,
@@ -42,6 +43,7 @@
     kpiRecentShifts: document.getElementById("kpiRecentShifts"),
     kpiSteamNewsSub: document.getElementById("kpiSteamNewsSub"),
     oddsModeLabel: document.getElementById("oddsModeLabel"),
+    kickoffDayFilter: document.getElementById("kickoffDayFilter"),
     intelToggleHeader: document.getElementById("intelToggleHeader"),
     intelToggleCaret: document.getElementById("intelToggleCaret"),
     intelChipCount: document.getElementById("intelChipCount"),
@@ -171,18 +173,19 @@
       state.teams = meta.teams || [];
       state.macroLeagues = meta.macro_leagues || [];
 
-      // Keep the default selection in sync with the server-provided week list.
-      if (!state.weeks.some((w) => w.week_id === state.activeWeekId)) {
-        const live = state.weeks.find((w) => w.status === "LIVE_ACTIVE");
-        state.activeWeekId = (live || state.weeks[0] || {}).week_id || state.activeWeekId;
-      }
+      // The current drop is resolved by the server from today's date (never from the
+      // hand-maintained status flag in knowledge_base.json, which goes stale).
+      state.activeWeekId =
+        meta.current_week_id ||
+        (state.weeks.find((w) => w.status === "LIVE_ACTIVE") || state.weeks[0] || {}).week_id ||
+        null;
 
       els.weekSelector.innerHTML = state.weeks
         .map(
           (w) =>
             `<option value="${escapeHtml(w.week_id)}" ${
               w.week_id === state.activeWeekId ? "selected" : ""
-            }>${escapeHtml(w.label)}</option>`
+            }>${w.week_id === meta.current_week_id ? "● " : ""}${escapeHtml(w.label)}</option>`
         )
         .join("");
 
@@ -207,6 +210,7 @@
       state.activeWeekId = e.target.value;
       state.customStart = null;
       state.customEnd = null;
+      state.kickoffDay = "ALL";
       await loadPredictions(false);
     });
 
@@ -294,6 +298,7 @@
       if (!s || !e) return;
       state.customStart = s;
       state.customEnd = e;
+      state.kickoffDay = "ALL";
       els.customWeekModal.classList.remove("open");
       await loadPredictions(true);
     });
@@ -361,6 +366,13 @@
       state.recentIntel = data.recent_hours_intel || {};
       state.oddsFeed = data.odds_feed || null;
       state.justRefreshed = isForceRefresh;
+      // Normalize the kickoff-day filter against the freshly loaded drop.
+      if (
+        state.kickoffDay !== "ALL" &&
+        !state.predictions.some((p) => (p.kickoff_utc || "").slice(0, 10) === state.kickoffDay)
+      ) {
+        state.kickoffDay = "ALL";
+      }
       updateOddsPricesLabel();
 
       // Expand #1 pick automatically on first load so user sees deep dive
@@ -387,6 +399,7 @@
       refreshSlipFromPredictions();
       renderIntelMovers();
       renderCategoryPills();
+      renderKickoffFilter();
       renderPredictions();
       loadResults();
     } catch (err) {
@@ -579,15 +592,51 @@
         state.selectedCategory = "ALL";
         state.minProb = 0;
         state.searchQuery = "";
+        state.kickoffDay = "ALL";
         els.searchInput.value = "";
         state.expandedIds.add(eid);
         renderCategoryPills();
+        renderKickoffFilter();
         renderPredictions();
         const rowEl = document.getElementById(`pred-${eid}`);
         if (rowEl) {
           rowEl.scrollIntoView({ behavior: "smooth", block: "center" });
           rowEl.classList.add("flash-update");
         }
+      });
+    });
+  }
+
+  function renderKickoffFilter() {
+    if (!els.kickoffDayFilter) return;
+    const total = state.predictions.length;
+    const counts = new Map();
+    for (const p of state.predictions) {
+      const d = (p.kickoff_utc || "").slice(0, 10);
+      if (d) counts.set(d, (counts.get(d) || 0) + 1);
+    }
+    if (!counts.size) {
+      els.kickoffDayFilter.innerHTML = "";
+      return;
+    }
+    const days = [...counts.keys()].sort();
+    const pillFor = (value, label, count) => `
+      <button class="cat-pill ${state.kickoffDay === value ? "active" : ""}" data-kickday="${escapeHtml(value)}">
+        <span>${escapeHtml(label)}</span>
+        <span class="cat-count tabular">${count}</span>
+      </button>`;
+    const pills = [pillFor("ALL", "All days", total)];
+    for (const d of days) {
+      const dt = new Date(`${d}T00:00:00Z`);
+      const label = dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+      pills.push(pillFor(d, label, counts.get(d)));
+    }
+    els.kickoffDayFilter.innerHTML = `<span class="kickoff-filter-label">🗓 Kickoff (UTC):</span>` + pills.join("");
+    els.kickoffDayFilter.querySelectorAll("[data-kickday]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.kickoffDay = btn.dataset.kickday;
+        renderKickoffFilter();
+        renderPredictions();
       });
     });
   }
@@ -849,6 +898,9 @@
       if (state.selectedCategory !== "ALL" && p.category_id !== state.selectedCategory) {
         return false;
       }
+      if (state.kickoffDay !== "ALL" && (p.kickoff_utc || "").slice(0, 10) !== state.kickoffDay) {
+        return false;
+      }
       if (p.win_likelihood_pct < state.minProb) {
         return false;
       }
@@ -860,7 +912,7 @@
     });
 
     if (!filtered.length) {
-      els.predictionsContainer.innerHTML = `<div class="empty-state">No matches in this Weekly Drop match your active filters. Try lowering Min Win Likelihood or selecting "All Ranked Picks".</div>`;
+      els.predictionsContainer.innerHTML = `<div class="empty-state">No picks match your filters for this drop. Try "All days" kickoff, "All Ranked Picks", or a lower Min Win Likelihood.</div>`;
       return;
     }
 
