@@ -5,7 +5,7 @@ the Python grader adopts this, it is display/secondary telemetry in this runtime
 from typing import Any, Dict, Optional
 
 from .knowledge_base import TEAM_PROFILES
-from . import availability, coverage, match_grid
+from . import availability, coverage, match_grid, ratings_overlay
 
 _TEAM_NEWS = availability.load_team_news()
 _TEAM_NEWS_BY_CLUB = availability.group_records(_TEAM_NEWS.get("records") or [])
@@ -47,17 +47,25 @@ def _parse_event_ms(kickoff):
         return None
 
 
-def build_score_grid_section(fixture: Dict[str, Any], sentiment_bundle: Optional[Dict[str, Any]], primary_side: Optional[str]):
+def build_score_grid_section(fixture: Dict[str, Any], sentiment_bundle: Optional[Dict[str, Any]], primary_side: Optional[str], overlay: Optional[Dict[str, Any]] = None):
     h_prof = fixture.get("home_profile")
     a_prof = fixture.get("away_profile")
-    if not h_prof and not a_prof:
+    rolling = (overlay or {}).get("strength") if overlay else None
+    rolling_teams = (rolling or {}).get("teams") if rolling else None
+    h_roll = ratings_overlay.pick_team(rolling_teams, fixture.get("home_team"))
+    a_roll = ratings_overlay.pick_team(rolling_teams, fixture.get("away_team"))
+    h_roll_usable = bool(h_roll and h_roll.get("n", 0) >= ratings_overlay.MIN_SAMPLE)
+    a_roll_usable = bool(a_roll and a_roll.get("n", 0) >= ratings_overlay.MIN_SAMPLE)
+    if not h_prof and not a_prof and not h_roll_usable and not a_roll_usable:
         return {
             "unavailable": True,
-            "reason": "No curated attack/defence data for either club — one-matrix pricing is unavailable, not estimated.",
+            "reason": "No curated or rolling attack/defence data for either club — one-matrix pricing is unavailable, not estimated.",
         }
 
     avg = league_average_goals(fixture.get("league_code"))
-    league_avg = avg["value"]
+    rolling_leagues = (rolling or {}).get("league_averages") or {}
+    league_avg = rolling_leagues.get(fixture.get("league_code"), avg["value"])
+    league_avg_source = "rolling_results" if rolling_leagues.get(fixture.get("league_code")) is not None else avg["source"]
 
     def ratings(prof):
         if not prof:
@@ -70,7 +78,26 @@ def build_score_grid_section(fixture: Dict[str, Any], sentiment_bundle: Optional
             league_avg,
         )
 
-    h_ratings, a_ratings = ratings(h_prof), ratings(a_prof)
+    h_prior, a_prior = ratings(h_prof), ratings(a_prof)
+    h_blend = ratings_overlay.blend_strength(h_roll if h_roll_usable else None, h_prior)
+    a_blend = ratings_overlay.blend_strength(a_roll if a_roll_usable else None, a_prior)
+    h_ratings = ({"attack": h_blend["attack"], "defence": h_blend["defence"], "shrink": h_prior["shrink"] if h_prior else 1.0}
+                 if (h_prof or h_roll_usable) else None)
+    a_ratings = ({"attack": a_blend["attack"], "defence": a_blend["defence"], "shrink": a_prior["shrink"] if a_prior else 1.0}
+                 if (a_prof or a_roll_usable) else None)
+    elo_ratings = {"home": h_roll["elo"], "away": a_roll["elo"]} if (h_roll_usable and a_roll_usable) else None
+    rolling_telemetry = None
+    if h_roll_usable or a_roll_usable:
+        rolling_telemetry = {
+            "window": (rolling or {}).get("window", 30),
+            "updated_utc": (overlay or {}).get("updated_utc"),
+            "matches_count": (rolling or {}).get("matches_count"),
+            "home": ({"n": h_roll["n"], "elo": h_roll["elo"], "gf_per_game": h_roll.get("gf_per_game"),
+                      "ga_per_game": h_roll.get("ga_per_game"), "weight": h_blend["weight"], "used": h_blend["used"]} if h_roll_usable else None),
+            "away": ({"n": a_roll["n"], "elo": a_roll["elo"], "gf_per_game": a_roll.get("gf_per_game"),
+                      "ga_per_game": a_roll.get("ga_per_game"), "weight": a_blend["weight"], "used": a_blend["used"]} if a_roll_usable else None),
+        }
+    data_source = "rolling_blend_with_curated_prior" if rolling_telemetry else "curated_xg_profiles"
 
     all_entities = [p["canonical"] for p in TEAM_PROFILES]
     event_ts = _parse_event_ms(fixture.get("kickoff_utc"))
@@ -95,7 +122,7 @@ def build_score_grid_section(fixture: Dict[str, Any], sentiment_bundle: Optional
         "attack_away": a_ratings["attack"] if a_ratings else 1.0,
         "defence_away": a_ratings["defence"] if a_ratings else 1.0,
         "league_avg_per_team": league_avg,
-        "ratings": None,  # no published club ratings — collapse to 1500 (spec §1)
+        "ratings": elo_ratings,  # live Elo from the rolling replay when both sides have ≥ MIN_SAMPLE rolling games
         "availability": {"home_pressure": home_avail.get("pressure") or 0.0, "away_pressure": away_avail.get("pressure") or 0.0},
         "sentiment": {"home": s_home, "away": s_away},
     })
@@ -109,14 +136,15 @@ def build_score_grid_section(fixture: Dict[str, Any], sentiment_bundle: Optional
         "home_advantage_factor": match_grid.HOME_GOAL_FACTOR,
         "elo_used": analysis["elo_used"],
         "league_avg_per_team": league_avg,
-        "league_avg_source": avg["source"],
+        "league_avg_source": league_avg_source,
         "attack_home": h_ratings["attack"] if h_ratings else 1.0,
         "defence_home": h_ratings["defence"] if h_ratings else 1.0,
         "attack_away": a_ratings["attack"] if a_ratings else 1.0,
         "defence_away": a_ratings["defence"] if a_ratings else 1.0,
         "shrink_home": h_ratings["shrink"] if h_ratings else None,
         "shrink_away": a_ratings["shrink"] if a_ratings else None,
-        "data_source": "curated_xg_profiles",
+        "rolling": rolling_telemetry,
+        "data_source": data_source,
         "grid_mass": round(m["grid_mass"], 6),
         "markets": {
             "1x2:home": round(m["1x2:home"], 4),

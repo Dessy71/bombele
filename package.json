@@ -20,6 +20,7 @@
     "verify:staleness": "node scripts/verify-staleness.js",
     "verify:reconciliation": "node scripts/verify-reconciliation.js",
     "verify:skill-gate": "node scripts/verify-skill-gate.js",
+    "verify:ratings": "node scripts/verify-ratings.js",
     "backtest": "node scripts/backtest.js"
   }
 }

@@ -206,6 +206,36 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
   edge claim vs the books. Synthetic/estimated odds are labelled as such in the
   UI. Team news has no scraper — it is curated by hand with per-record sourcing.
 
+## Rolling strength — the self-updating ratings engine
+
+A daily Vercel Cron job keeps real match results flowing into the model — no manual edits.
+
+- **`GET/POST /api/cron/refresh-strength`** (disabled with 503 until `CRON_SECRET` is set;
+  401 on bearer mismatch; 503 if Supabase is unconfigured) — fetches finished ESPN results
+  for every tracked league (`knowledge_base.espn_league_codes`, 20 leagues), one scoreboard
+  per league-day, and folds them into a single atomic blob in Supabase (`statedge_ratings`,
+  id=1): a pruned 45-day rolling match pool plus computed per-team rolling strength
+  (attack / defence / Elo / shrinkage) and per-league average goals. The last 3 days are
+  re-fetched on every run so score corrections replace stale rows (newest event_id wins);
+  `meta.backfill_complete` only flips once the full 45-day range has been covered, and
+  `MAX_FETCHES_PER_RUN` (500) spreads the first-time backfill across ~2 runs. A run where
+  EVERY league-day fails (ESPN down, misconfig) rewrites nothing and returns 502 — the
+  last good state stands.
+- **What the engine does with it.** At generation time both engines read the overlay
+  (Node: `lib/ratingsStore.js`, 60 s cache, best-effort; Python twin: `engine/ratings_overlay.py`).
+  Where a team has ≥4 rolling games, its rolling attack/defence blends over the curated
+  prior with weight `n/(n+12)` (thin samples keep the prior — 3 games never price a club);
+  when both sides qualify, rolling Elo is applied to the one-matrix analysis. Every priced
+  card reports the blend in `score_grid.rolling` telemetry (`weight`, `used`, `n`, `elo`,
+  `data_source: rolling_blend_with_curated_prior`). Absent or unconfigured state ⇒ the
+  curated snapshot stands, reported as such — never a fabricated default.
+- **Verification.** `npm run verify:ratings` proves the gate offline with a synthetic
+  season (backfill terminates and is idempotent, Elo/attack ordering follows results,
+  MIN_SAMPLE gate, failure-safe write, evaluator flow-through, determinism). Live behaviour
+  can only be proven in production: after merge, the cron seeds `statedge_ratings` over ~2
+  daily runs, and only a real-data walk-forward over the seeded pool may call any of this
+  “validated”. Until then the rolling blend is enrichment, not a proven edge.
+
 ## Post-match grading & self-calibration
 
 Once a match finishes, the engine can grade its own prediction and fold the result back
@@ -294,6 +324,10 @@ error responses never leak internals.
 
 ## Known limitations
 
+- Rolling strength is enrichment blended over the curated prior, not a validated upgrade.
+  The cron needs `CRON_SECRET` + Supabase configured and network access to ESPN at run time;
+  until a real-data walk-forward clears the bar, nothing about the rolling blend is claimed
+  as validated.
 - Odds come from one market feed; without `ODDS_API_KEY` the "bookmaker" columns are estimates (see above). With the key, h2h and Over 2.5 are live EU/UK quotes; everything else stays estimated.
 - `WEEKLY_DROPS`, supplemental fixtures and European congestion alerts are curated
   snapshots with fixed dates — regenerate `data/knowledge_base.json` as the season moves.

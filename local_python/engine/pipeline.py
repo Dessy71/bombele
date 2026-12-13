@@ -18,6 +18,7 @@ from .knowledge_base import (
     drop_status_for,
 )
 from .live_data import fetch_live_week_fixtures
+from . import ratings_overlay as _ratings_overlay
 from .sentiment_engine import fetch_team_news_rss
 from .quant_model import evaluate_fixture_prediction
 from .snapshot_store import (
@@ -98,6 +99,9 @@ async def generate_or_refresh_week(
 
     # Fetch live fixtures & market odds across 20 leagues
     fixtures = await fetch_live_week_fixtures(week_meta["start_date"], week_meta["end_date"])
+    # Rolling-strength overlay — refreshed by the Vercel cron. Best-effort: absent or
+    # stale ⇒ the curated snapshot stands (reported in the drawer as such).
+    overlay = _ratings_overlay.read_ratings_overlay()
 
     # Concurrently fetch live RSS news sentiment for all matched fixtures
     sem = asyncio.Semaphore(14)
@@ -136,7 +140,7 @@ async def generate_or_refresh_week(
                     opponent_team=opp,
                     max_items=3
                 )
-            return evaluate_fixture_prediction(fx, sent_bundle)
+            return evaluate_fixture_prediction(fx, sent_bundle, overlay)
 
         evaluated = await asyncio.gather(*[_eval_one(fx) for fx in fixtures])
 
@@ -294,7 +298,7 @@ async def evaluate_custom_match(payload: Dict[str, Any]) -> Dict[str, Any]:
             max_items=3
         )
 
-    pred = evaluate_fixture_prediction(fx, sent)
+    pred = evaluate_fixture_prediction(fx, sent, _ratings_overlay.read_ratings_overlay())
     if custom_odds:
         try:
             c_val = float(custom_odds)

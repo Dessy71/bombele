@@ -177,7 +177,8 @@ def synthesize_bookmaker_odds(
 
 def evaluate_fixture_prediction(
     fixture: Dict[str, Any],
-    sentiment_bundle: Optional[Dict[str, Any]] = None
+    sentiment_bundle: Optional[Dict[str, Any]] = None,
+    ratings_overlay: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Core multi-factor quantitative evaluator for a single match.
@@ -507,7 +508,7 @@ def evaluate_fixture_prediction(
 
     # Synthesize 4-bookmaker prices & calculate EV + Quarter-Kelly stake
     # §3–§6 — one-matrix analysis + coverage spread (mirrors lib/quantEngine.js)
-    score_grid_full = build_score_grid_section(fixture, sentiment_bundle, primary.get("side"))
+    score_grid_full = build_score_grid_section(fixture, sentiment_bundle, primary.get("side"), ratings_overlay)
     if score_grid_full.get("unavailable"):
         score_grid = score_grid_full
     else:
