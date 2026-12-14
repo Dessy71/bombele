@@ -184,6 +184,22 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
   free value: any child can hit while the pick misses (2:0 on a BTTS pick), and
   one pick + its children is ONE correlated position. Picks with no entailable
   companions (corners/cards, BTTS No) show no children row — explicitly.
+- **Model Analysis lanes.** Next to the curated premise, every card now also carries
+  the model's **own** call, read off the same Dixon–Coles grid: a **FAVOURITE** lane
+  (the market with the highest grid probability across the priced grid universe —
+  1X2, double chance, O/U 2.5, BTTS, Asian handicap +1.5/+2.0, team totals 3.5) and a
+  **VALUE** lane (argmax EV over ONLY the markets with an externally observable price:
+  The Odds API books when matched, else the `market_odds` consensus; O/U is priced
+  only at exactly 2.5). When nothing is priced, or no priced candidate clears EV > 0,
+  the VALUE lane shows **no bet** with the explicit reason — EV is never scored against
+  a line synthesised from the grid itself (circular), and DC/BTTS/handicaps/team totals
+  carry no consensus price in our feeds, so they are structurally ineligible for EV.
+  Both lanes are addable to the slip as separate selections (`CURATED` / `MODEL · FAV`
+  / `MODEL · VALUE`; model-fair-odds legs are tagged as unbookable). Each lane shows its
+  own **children** (subset markets entailed by the lane's pick) and a `coincides with
+  curated pick` flag when the model agrees with the premise — agreement is never
+  presented as independent confirmation. Gates: `npm run verify:modelpicks` (synthetic,
+  offline; both engines twin-tested; JS/Python parity-checked).
 - **Layers 4 & 5 are separate on purpose.** Availability (`data/team_news.json`,
   hand-compiled; decayed against the event date) and sentiment (capped ±5% drift on
   the side difference) are shown separately — when they disagree, the disagreement
@@ -344,6 +360,14 @@ error responses never leak internals.
   misattributed when both clubs are named), and confidence is a heuristic over keyword
   classes and source diversity, not a guarantee. It caps at 0.30 pressure and is flagged
   everywhere it acts — but it is not a team-news feed.
+- The model lanes are a second opinion, not a second book: FAVOURITE/VALUE come from one
+  unvalidated grid (correlated with each other and with every other price on the card),
+  VALUE is only as fresh as its price source (The Odds API when matched, else the
+  `market_odds` consensus, which may be stale), the lanes are not yet graded on real
+  results, and in practice FAVOURITE tends to land on high-probability team-total/handicap
+  markets (the argmax over the grid universe) rather than 1X2 calls. All of that is shown
+  on the card; if you want the FAVOURITE universe narrowed (e.g. to 1X2/DC/O/U/BTTS), that
+  is a one-line change to `lib/modelPicks.js` (`MARKET_KEYS` filter) — ask.
 - Rolling strength is enrichment blended over the curated prior, not a validated upgrade.
   The cron needs `CRON_SECRET` + Supabase configured and network access to ESPN at run time;
   until a real-data walk-forward clears the bar, nothing about the rolling blend is claimed

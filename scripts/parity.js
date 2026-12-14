@@ -102,6 +102,47 @@ function compare(jsPred, pyPred, caseId, failures) {
       }
     }
   }
+  // Model analysis lanes: same availability, same sub-pick keys/prices/EVs, same children
+  const ma = get(jsPred, "model_picks");
+  const mb = get(pyPred, "model_picks");
+  if (!ma !== !mb) {
+    failures.push(`${caseId}: model_picks missing on one engine (node=${ma ? "set" : "null"}, py=${mb ? "set" : "null"})`);
+  } else if (ma && mb) {
+    if (ma.available !== mb.available) {
+      failures.push(`${caseId}: model_picks.available differs (node=${ma.available}, py=${mb.available})`);
+    }
+    for (const lane of ["favourite", "value"]) {
+      const a = ma[lane];
+      const b = mb[lane];
+      if (!a !== !b) {
+        failures.push(`${caseId}: model ${lane} missing on one engine`);
+        continue;
+      }
+      if (!a && !b) continue;
+      if (a.key !== b.key) failures.push(`${caseId}: model ${lane} key differs (node=${a.key}, py=${b.key})`);
+      if (a.coincidence !== b.coincidence) failures.push(`${caseId}: model ${lane} coincidence differs`);
+      if (Math.abs(a.prob - b.prob) > 1e-6) failures.push(`${caseId}: model ${lane} prob diverges (node=${a.prob}, py=${b.prob})`);
+      if (Math.abs(a.fair_odds - b.fair_odds) > 1e-2) failures.push(`${caseId}: model ${lane} fair_odds diverges (node=${a.fair_odds}, py=${b.fair_odds})`);
+      const ap = a.price || null, bp = b.price || null;
+      if (JSON.stringify(ap && ap.source) !== JSON.stringify(bp && bp.source)) failures.push(`${caseId}: model ${lane} price source differs (node=${JSON.stringify(ap)}, py=${JSON.stringify(bp)})`);
+      if (ap && bp && Math.abs(ap.decimal - bp.decimal) > 1e-9) failures.push(`${caseId}: model ${lane} price differs (node=${ap.decimal}, py=${bp.decimal})`);
+      const evTol = 0.11; // toFixed(1) vs Python round(…, 1) differ on exact .x5 ties of identical doubles
+      if ((a.ev_pct === null) !== (b.ev_pct === null) || (a.ev_pct !== null && b.ev_pct !== null && Math.abs(a.ev_pct - b.ev_pct) > evTol)) {
+        failures.push(`${caseId}: model ${lane} ev_pct diverges (node=${a.ev_pct}, py=${b.ev_pct})`);
+      }
+      if ((a.children_legs || "") !== (b.children_legs || "")) {
+        failures.push(`${caseId}: model ${lane} children differ\n    node: ${a.children_legs}\n    py:   ${b.children_legs}`);
+      }
+    }
+    // Nullness only: the sentence embeds the same numbers, but JS toFixed and
+    // Python round() tie-break differently on identical binary doubles.
+    if ((ma.value_reason == null) !== (mb.value_reason == null)) {
+      failures.push(`${caseId}: model value_reason set on one engine only (node=${ma.value_reason}, py=${mb.value_reason})`);
+    }
+    if (ma.value_candidates_scored !== mb.value_candidates_scored) {
+      failures.push(`${caseId}: model value_candidates_scored differs (node=${ma.value_candidates_scored}, py=${mb.value_candidates_scored})`);
+    }
+  }
   // Invariant: never recommend a stake when the model sees no edge
   for (const p of [jsPred, pyPred]) {
     if (p.ev_edge_pct <= 0 && p.kelly_stake_pct !== 0) {

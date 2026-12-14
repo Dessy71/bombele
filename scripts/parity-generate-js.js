@@ -72,6 +72,43 @@ function subset(pred) {
       source: pred.odds.source,
       estimated: pred.odds.estimated,
     },
+    model_picks: pred.model_picks
+      ? {
+          available: pred.model_picks.available,
+          favourite: pred.model_picks.favourite
+            ? {
+                key: pred.model_picks.favourite.key,
+                prob: pred.model_picks.favourite.prob,
+                fair_odds: pred.model_picks.favourite.fair_odds,
+                price: pred.model_picks.favourite.price
+                  ? { decimal: pred.model_picks.favourite.price.decimal, source: pred.model_picks.favourite.price.source }
+                  : null,
+                ev_pct: pred.model_picks.favourite.ev_pct,
+                coincidence: pred.model_picks.favourite.coincidence,
+                children_legs: pred.model_picks.favourite.children
+                  ? (pred.model_picks.favourite.children.legs || []).map((l) => l.key).join(",")
+                  : null,
+              }
+            : null,
+          value: pred.model_picks.value
+            ? {
+                key: pred.model_picks.value.key,
+                prob: pred.model_picks.value.prob,
+                fair_odds: pred.model_picks.value.fair_odds,
+                price: pred.model_picks.value.price
+                  ? { decimal: pred.model_picks.value.price.decimal, source: pred.model_picks.value.price.source }
+                  : null,
+                ev_pct: pred.model_picks.value.ev_pct,
+                coincidence: pred.model_picks.value.coincidence,
+                children_legs: pred.model_picks.value.children
+                  ? (pred.model_picks.value.children.legs || []).map((l) => l.key).join(",")
+                  : null,
+              }
+            : null,
+          value_reason: pred.model_picks.value_reason,
+          value_candidates_scored: pred.model_picks.value_candidates_scored,
+        }
+      : null,
     breakdown: {
       empirical_prior_pct: pred.breakdown.empirical_prior_pct,
       quant_sim_pct: pred.breakdown.quant_sim_pct,

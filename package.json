@@ -22,6 +22,7 @@
     "verify:skill-gate": "node scripts/verify-skill-gate.js",
     "verify:ratings": "node scripts/verify-ratings.js",
     "verify:injuries": "node scripts/verify-injuries.js",
+    "verify:modelpicks": "node scripts/verify-modelpicks.js",
     "backtest": "node scripts/backtest.js"
   }
 }
