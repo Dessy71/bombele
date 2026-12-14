@@ -22,6 +22,7 @@ from .knowledge_base import (
 )
 from .score_grid import build_score_grid_section, build_coverage_for
 from . import coverage
+from . import model_picks as model_picks_mod
 
 _MODEL_CALIBRATION = load_calibration()
 
@@ -527,6 +528,19 @@ def evaluate_fixture_prediction(
         if coverage_spread is not None:
             children_spread = coverage.children_spread(score_grid_full["_grid"], coverage_spread["pick_key"])
 
+    # §6c — MODEL ANALYSIS LANES (mirrors lib/quantEngine.js): the model's own
+    # opinion off the same grid. Unbuildable grid ⇒ explicit reason, never a pick.
+    if not score_grid_full.get("unavailable"):
+        curated_key = coverage_spread.get("pick_key") if coverage_spread else None
+        model_picks_payload = model_picks_mod.select_model_picks(
+            score_grid_full["_grid"],
+            market_odds=fixture.get("market_odds") or {},
+            real_odds=fixture.get("real_odds"),
+            curated_key=curated_key,
+        )
+    else:
+        model_picks_payload = model_picks_mod.unavailable(score_grid_full.get("reason"))
+
     odds_pack = synthesize_bookmaker_odds(
         event_id=fixture["event_id"],
         market_type=market_type,
@@ -584,6 +598,7 @@ def evaluate_fixture_prediction(
         "score_grid": score_grid,
         "coverage": coverage_spread,
         "children": children_spread,
+        "model_picks": model_picks_payload,
         "league_code": fixture["league_code"],
         "league_name": fixture["league_name"],
         "venue": fixture.get("venue") or "",

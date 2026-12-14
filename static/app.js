@@ -802,6 +802,89 @@
     </div>`;
   }
 
+  // §6c — MODEL ANALYSIS LANES: the model's own opinion off the same grid —
+  // FAVOURITE (most likely) and VALUE (best EV vs externally observable prices).
+  // Independent of the curated premises, correlated with each other, never
+  // fabricated: no grid ⇒ the unavailable reason is shown instead of numbers.
+  function buildModelLanesBlock(p, started) {
+    const pct1 = (v) => `${(Number(v || 0) * 100).toFixed(1)}%`;
+    const kidsPct = (v) => `${(Number(v || 0) * 100).toFixed(0)}%`;
+    const mp = p.model_picks;
+    if (!mp) return ""; // drops generated before this shipped — says nothing rather than faking it
+    if (!mp.available) {
+      return `<div class="model-lanes model-lanes-unavailable" title="The model lanes need the one-matrix grid — when it cannot be built, the reason is shown instead of a fabricated pick.">
+        <span class="model-badge model-badge-dim">MODEL ANALYSIS</span>
+        <span class="model-unavailable-reason">${escapeHtml(mp.reason || "Unavailable — grid could not be built for this fixture.")}</span>
+      </div>`;
+    }
+
+    const inSlip = (lane) => slipContains(p.event_id, lane === "favourite" ? "model_favourite" : "model_value");
+
+    const laneHtml = (sub, lane) => {
+      if (!sub) return "";
+      const price = sub.price;
+      const evHtml =
+        sub.ev_pct === null || sub.ev_pct === undefined
+          ? `<span class="model-lane-ev model-ev-none" title="No external price exists for this market — fair odds shown; EV is never scored against a self-synthesised line.">no book price — fair only</span>`
+          : `<span class="model-lane-ev ${sub.ev_pct >= 0 ? "model-ev-pos" : "model-ev-neg"}" title="EV = grid probability × best available price − 1. Prices come from ${escapeHtml(
+              price ? (price.source === "the_odds_api" ? "The Odds API (live)" : "market odds consensus") : "unknown"
+            )} — always verify before staking.">EV ${sub.ev_pct >= 0 ? "+" : ""}${Number(sub.ev_pct).toFixed(1)}%${price ? ` @ ${escapeHtml(price.provider || "")} ${Number(price.decimal).toFixed(2)}` : ""}</span>`;
+      const coinc = sub.coincidence
+        ? `<span class="model-coincide" title="The model's pick for this lane matches the curated premise above — one opinion shown twice, not two independent confirmations.">coincides with curated pick</span>`
+        : "";
+      const kidLegs = sub.children && Array.isArray(sub.children.legs) ? sub.children.legs : [];
+      const kidChips = kidLegs.length
+        ? `<div class="model-kids" title="Subset markets settled by every scoreline of this pick. All hit if the pick hits; any can hit while the pick misses.">
+             <span class="model-kids-label">CHILDREN</span>
+             ${kidLegs
+               .map(
+                 (l) =>
+                   `<span class="children-chip tabular" title="${escapeHtml(l.key)} — conditional 100% given this pick settles. One correlated position.">${escapeHtml(l.label)} <b>${kidsPct(l.prob)}</b></span>`
+               )
+               .join("")}
+           </div>`
+        : `<div class="model-kids model-kids-empty"><span class="model-kids-label">CHILDREN</span><span class="children-none">None — no companion market is guaranteed by this pick</span></div>`;
+      const kind = lane === "favourite" ? "model_favourite" : "model_value";
+      const button = started
+        ? `<button type="button" class="btn-slip-mini btn-slip-mini-locked" disabled aria-disabled="true" title="Game has started — staking is closed">🔒 Started</button>`
+        : `<button type="button" class="btn-slip-mini ${inSlip(lane) ? "in-slip" : ""}" data-slip-model="${escapeHtml(
+            kind
+          )}" data-slip-event="${escapeHtml(p.event_id)}" title="Add this model-lane selection to your slip as a separate pick with its own stake control">${
+            inSlip(lane) ? "✓ In Slip" : "+ Slip"
+          }</button>`;
+      return `<div class="model-lane">
+        <div class="model-lane-top">
+          <span class="model-lane-tag ${lane === "value" ? "model-tag-value" : ""}">${lane === "favourite" ? "FAVOURITE · MOST LIKELY" : "VALUE · BEST EDGE"}</span>
+          <span class="model-lane-pick">${escapeHtml(sub.label)}</span>
+          <span class="model-lane-prob tabular" title="Grid probability for this market">${pct1(sub.prob)}</span>
+          ${button}
+        </div>
+        <div class="model-lane-meta tabular">fair ${sub.fair_odds ? Number(sub.fair_odds).toFixed(2) : "—"} ${evHtml} ${coinc}</div>
+        ${kidChips}
+      </div>`;
+    };
+
+    const favHtml = laneHtml(mp.favourite, "favourite");
+    const valueHtml = mp.value
+      ? laneHtml(mp.value, "value")
+      : `<div class="model-lane model-lane-pass">
+          <div class="model-lane-top">
+            <span class="model-lane-tag model-tag-value">VALUE · BEST EDGE</span>
+            <span class="model-lane-pick model-pass">No bet — ${escapeHtml(mp.value_reason || "no positive edge at available prices.")}</span>
+          </div>
+        </div>`;
+
+    return `<div class="model-lanes">
+      <div class="model-lanes-head">
+        <span class="model-badge">MODEL ANALYSIS</span>
+        <span class="model-lanes-title">The model's own call — off the same grid, not the curated premises above</span>
+      </div>
+      ${favHtml}
+      ${valueHtml}
+      <div class="model-lanes-note">Both lanes are one correlated view (same grid) — never independent confirmation · not yet graded on real results · curated premises keep the track record &amp; the slip by default.</div>
+    </div>`;
+  }
+
   function renderPredictionCardHtml(p, isStandalone = false) {
     const isExpanded = isStandalone || state.expandedIds.has(p.event_id);
     const isTrap = p.category_id === "BIG_TEAMS_AVOID";
@@ -844,7 +927,7 @@
     // Taken effect? (kickoff passed / live / finished / graded) — locks staking and fades the grid.
     const outcome = predictionOutcome(p);
     const started = outcome !== null;
-    const inSlip = state.bookingSlip.some((x) => x.event_id === p.event_id);
+    const inSlip = slipContains(p.event_id, "curated");
     const statusChip = started
       ? `<span class="status-chip tabular" title="${escapeHtml(outcome.title)}">${escapeHtml(p.status_desc || (p.status_state === "in" ? "In Play" : "Taken Effect"))}</span>`
       : "";
@@ -910,7 +993,7 @@
             </div>
           </div>
 
-          <!-- Col 3: Triggered Stat Rule & Single Prediction -->
+          <!-- Col 3: Triggered Stat Rule & Curated Premise (+ model analysis lanes beneath) -->
           <div class="pred-pick-col">
             <div class="rule-badges-row">
               <span class="cat-badge badge-${escapeHtml(p.badge_color)}">${escapeHtml(p.category_label)}</span>
@@ -931,6 +1014,8 @@
             </div>
 
             ${buildChildrenRow(p, started)}
+
+            ${buildModelLanesBlock(p, started)}
 
             <div class="action-row">
               <span class="stake-verdict tone-${escapeHtml(p.stake_action_tone)}">● ${escapeHtml(p.stake_action)}</span>
@@ -1181,12 +1266,35 @@
     `;
   }
 
+  function slipIdFor(eventId, kind) {
+    return `${eventId}:${kind || "curated"}`;
+  }
+
+  function itemSlipId(item) {
+    return (item && item.slip_id) || slipIdFor(item && item.event_id, (item && item.pick_kind) || "curated");
+  }
+
+  function slipContains(eventId, kind) {
+    const slipId = slipIdFor(eventId, kind);
+    return state.bookingSlip.some((x) => itemSlipId(x) === slipId);
+  }
+
   function loadBookingSlip() {
     try {
       const raw = localStorage.getItem("statedge_booking_slip");
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) state.bookingSlip = parsed;
+        if (Array.isArray(parsed)) {
+          // Migrate legacy items (pre model-lanes): event-scoped slip entries
+          // become explicit 'curated' selections with a composite slip_id.
+          state.bookingSlip = parsed.map((item) => {
+            if (item && !item.pick_kind) {
+              return { ...item, pick_kind: "curated", slip_id: slipIdFor(item.event_id, "curated") };
+            }
+            if (item && !item.slip_id) return { ...item, slip_id: slipIdFor(item.event_id, item.pick_kind) };
+            return item;
+          });
+        }
       }
     } catch {}
     renderBookingSlip();
@@ -1210,20 +1318,15 @@
     return state.bookingSlip.reduce((acc, item) => acc * (Number(item.best_odds) || 1), 1);
   }
 
-  function toggleSlipItem(eventId) {
-    const existingIdx = state.bookingSlip.findIndex((x) => x.event_id === eventId);
-    if (existingIdx >= 0) {
-      state.bookingSlip.splice(existingIdx, 1);
-    } else {
-      const pred = state.predictions.find((p) => p.event_id === eventId);
-      if (!pred) return;
-      // Staking is closed once the game has taken effect.
-      if (predictionStarted(pred)) return;
+  function buildSlipItemFromPrediction(pred, kind) {
+    if (kind === "curated") {
       // NOTE: prediction payloads use win_likelihood_pct and nest odds under pred.odds —
       // reading top-level best_odds/win_probability_pct (as an earlier version did)
       // silently wrote 1.50 / 0.0% into every slip item.
       const predOdds = pred.odds && typeof pred.odds.best_odds === "number" ? pred.odds.best_odds : null;
-      state.bookingSlip.push({
+      return {
+        slip_id: slipIdFor(pred.event_id, "curated"),
+        pick_kind: "curated",
         event_id: pred.event_id,
         home_team: pred.home_team,
         away_team: pred.away_team,
@@ -1236,50 +1339,117 @@
         odds_source: (pred.odds && pred.odds.source) || "model_estimate",
         ev_edge_pct: pred.ev_edge_pct,
         stake_action: pred.stake_action,
-      });
+      };
+    }
+    const which = kind === "model_favourite" ? "favourite" : "value";
+    const sub = pred.model_picks && pred.model_picks.available ? pred.model_picks[which] : null;
+    if (!sub) return null; // grid unavailable or pass — nothing to add, never fabricated
+    const price = sub.price || null;
+    const oddsSource = price ? price.source : "model_fair";
+    return {
+      slip_id: slipIdFor(pred.event_id, kind),
+      pick_kind: kind,
+      event_id: pred.event_id,
+      home_team: pred.home_team,
+      away_team: pred.away_team,
+      league_name: pred.league_name,
+      kickoff_utc: pred.kickoff_utc,
+      recommended_market: sub.label,
+      win_probability_pct: +(Number(sub.prob || 0) * 100).toFixed(1),
+      best_bookie: price ? price.provider || (price.source === "the_odds_api" ? "The Odds API" : "Market Consensus") : "Model fair price",
+      best_odds: price ? Number(price.decimal) : Number(sub.fair_odds) || 0,
+      odds_source: oddsSource,
+      ev_edge_pct: sub.ev_pct === null || sub.ev_pct === undefined ? null : sub.ev_pct,
+      stake_action: sub.ev_pct != null && sub.ev_pct > 0 ? "MODEL VALUE" : "MODEL · NO EDGE",
+      model_key: sub.key,
+      model_lane: which,
+      coincidence: !!sub.coincidence,
+    };
+  }
+
+  function toggleSlipItem(eventId, kind = "curated") {
+    const slipId = slipIdFor(eventId, kind);
+    const existingIdx = state.bookingSlip.findIndex((x) => itemSlipId(x) === slipId);
+    if (existingIdx >= 0) {
+      state.bookingSlip.splice(existingIdx, 1);
+    } else {
+      const pred = state.predictions.find((p) => p.event_id === eventId);
+      if (!pred) return;
+      // Staking is closed once the game has taken effect.
+      if (predictionStarted(pred)) return;
+      const item = buildSlipItemFromPrediction(pred, kind);
+      if (item) state.bookingSlip.push(item);
     }
     saveBookingSlip();
     renderBookingSlip();
     renderPredictions();
   }
 
-  // Repair slip items saved by older versions (or refreshed predictions) by
-  // re-deriving odds/probability/bookmaker from the live prediction payloads.
-  function refreshSlipFromPredictions() {
-    if (!state.bookingSlip.length || !state.predictions.length) return;
-    let changed = false;
-    for (const item of state.bookingSlip) {
-      const pred = state.predictions.find((p) => p.event_id === item.event_id);
-      if (!pred) continue;
-      const odds = pred.odds && typeof pred.odds.best_odds === "number" ? pred.odds.best_odds : null;
-      if (odds != null && Number(item.best_odds) !== odds) {
-        item.best_odds = odds;
-        changed = true;
-      }
-      if (typeof pred.win_likelihood_pct === "number" && Number(item.win_probability_pct) !== pred.win_likelihood_pct) {
-        item.win_probability_pct = pred.win_likelihood_pct;
-        changed = true;
-      }
-      const bookie = (pred.odds && pred.odds.best_bookmaker) || null;
-      if (bookie && item.best_bookie !== bookie) {
-        item.best_bookie = bookie;
-        changed = true;
-      }
-      const src = (pred.odds && pred.odds.source) || null;
-      if (src && item.odds_source !== src) {
-        item.odds_source = src;
-        changed = true;
-      }
-      if (pred.pick_selection && item.recommended_market !== pred.pick_selection) {
-        item.recommended_market = pred.pick_selection;
-        changed = true;
-      }
-    }
-    if (changed) {
+  function removeSlipItemById(slipId) {
+    const idx = state.bookingSlip.findIndex((x) => itemSlipId(x) === slipId);
+    if (idx >= 0) {
+      state.bookingSlip.splice(idx, 1);
       saveBookingSlip();
       renderBookingSlip();
+      renderPredictions();
     }
   }
+
+    // Repair slip items saved by older versions (or refreshed predictions) by
+    // re-deriving odds/probability/bookmaker from the live prediction payloads.
+    function refreshSlipFromPredictions() {
+      if (!state.bookingSlip.length || !state.predictions.length) return;
+      let changed = false;
+      for (const item of state.bookingSlip) {
+        const pred = state.predictions.find((p) => p.event_id === item.event_id);
+        if (!pred) continue;
+        if (item.pick_kind && item.pick_kind !== "curated") {
+          const which = item.pick_kind === "model_favourite" ? "favourite" : "value";
+          const sub = pred.model_picks && pred.model_picks.available ? pred.model_picks[which] : null;
+          if (!sub) continue; // grid unavailable on this refresh — keep the item, flag nothing (honest: stale)
+          const price = sub.price || null;
+          const nextOdds = price ? Number(price.decimal) : Number(sub.fair_odds) || 0;
+          const nextProb = +(Number(sub.prob || 0) * 100).toFixed(1);
+          const nextSource = price ? price.source : "model_fair";
+          const nextBookie = price ? price.provider || "Market Consensus" : "Model fair price";
+          if (nextOdds && Number(item.best_odds) !== nextOdds) { item.best_odds = nextOdds; changed = true; }
+          if (Number(item.win_probability_pct) !== nextProb) { item.win_probability_pct = nextProb; changed = true; }
+          if (item.best_bookie !== nextBookie) { item.best_bookie = nextBookie; changed = true; }
+          if (item.odds_source !== nextSource) { item.odds_source = nextSource; changed = true; }
+          if (item.recommended_market !== sub.label) { item.recommended_market = sub.label; changed = true; }
+          const nextEv = sub.ev_pct === null || sub.ev_pct === undefined ? null : sub.ev_pct;
+          if (item.ev_edge_pct !== nextEv) { item.ev_edge_pct = nextEv; changed = true; }
+          continue;
+        }
+        const odds = pred.odds && typeof pred.odds.best_odds === "number" ? pred.odds.best_odds : null;
+        if (odds != null && Number(item.best_odds) !== odds) {
+          item.best_odds = odds;
+          changed = true;
+        }
+        if (typeof pred.win_likelihood_pct === "number" && Number(item.win_probability_pct) !== pred.win_likelihood_pct) {
+          item.win_probability_pct = pred.win_likelihood_pct;
+          changed = true;
+        }
+        const bookie = (pred.odds && pred.odds.best_bookmaker) || null;
+        if (bookie && item.best_bookie !== bookie) {
+          item.best_bookie = bookie;
+          changed = true;
+        }
+        const src = (pred.odds && pred.odds.source) || null;
+        if (src && item.odds_source !== src) {
+          item.odds_source = src;
+          changed = true;
+        }
+        if (pred.pick_selection && item.recommended_market !== pred.pick_selection) {
+          item.recommended_market = pred.pick_selection;
+          changed = true;
+        }
+      }
+      if (changed) {
+        saveBookingSlip();
+        renderBookingSlip();
+      }
+    }
 
   function renderBookingSlip() {
     const count = state.bookingSlip.length;
@@ -1305,23 +1475,40 @@
       return;
     }
 
-    els.slipItemsList.innerHTML = state.bookingSlip
-      .map(
-        (item) => `
+    const KIND_LABEL = { curated: "CURATED", model_favourite: "MODEL · FAV", model_value: "MODEL · VALUE" };
+    const SOURCE_LABEL = {
+      the_odds_api: "Live quote",
+      market_odds: "Market consensus",
+      model_estimate: "Model estimate",
+      model_fair: "Model fair odds — not bookable",
+    };
+    const anyFair = state.bookingSlip.some((x) => x.odds_source === "model_fair");
+    const fairNote = anyFair
+      ? `<div class="slip-fairnote">Includes selections priced at <b>model fair odds</b> — no bookmaker offers them; the combined price is indicative only. Verify every leg before staking.</div>`
+      : "";
+
+    els.slipItemsList.innerHTML =
+      state.bookingSlip
+        .map(
+          (item) => `
         <div class="slip-item">
           <div class="slip-item-main">
             <div class="slip-item-match">${escapeHtml(item.home_team)} vs ${escapeHtml(item.away_team)}</div>
-            <div class="slip-item-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))}</div>
-            <div class="slip-item-pick">${escapeHtml(item.pick_selection || item.recommended_market || "Selection")} (${Number(item.win_probability_pct || 0).toFixed(1)}% Model)</div>
+            <div class="slip-item-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))} · ${escapeHtml(
+              SOURCE_LABEL[item.odds_source] || item.odds_source || ""
+            )}</div>
+            <div class="slip-item-pick"><span class="slip-kind slip-kind-${escapeHtml(item.pick_kind || "curated")}">${escapeHtml(
+              KIND_LABEL[item.pick_kind || "curated"]
+            )}</span> ${escapeHtml(item.pick_selection || item.recommended_market || "Selection")} (${Number(item.win_probability_pct || 0).toFixed(1)}%)</div>
           </div>
           <div class="slip-item-right">
             <span class="slip-item-odds tabular">${Number(item.best_odds).toFixed(2)}</span>
-            <button type="button" class="slip-remove-btn" data-remove-slip="${escapeHtml(item.event_id)}" title="Remove">&times;</button>
+            <button type="button" class="slip-remove-btn" data-remove-slip="${escapeHtml(itemSlipId(item))}" title="Remove">&times;</button>
           </div>
         </div>
       `
-      )
-      .join("");
+        )
+        .join("") + fairNote;
   }
 
   function printBookingSlip() {
@@ -1349,8 +1536,12 @@
               <span>${i + 1}. ${escapeHtml(item.home_team)} vs ${escapeHtml(item.away_team)}</span>
               <span>@${Number(item.best_odds).toFixed(2)}</span>
             </div>
-            <div class="print-row-pick">Pick: ${escapeHtml(item.pick_selection || item.recommended_market || "Selection")}</div>
-            <div class="print-row-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))} · Model: ${Number(item.win_probability_pct || 0).toFixed(1)}%</div>
+            <div class="print-row-pick">Pick: ${escapeHtml(item.pick_selection || item.recommended_market || "Selection")} <span style="opacity:0.72;">[${escapeHtml(
+              { curated: "CURATED", model_favourite: "MODEL · FAV", model_value: "MODEL · VALUE" }[item.pick_kind || "curated"]
+            )}]</span></div>
+            <div class="print-row-meta">${escapeHtml(item.league_name)} · ${escapeHtml(formatKickoff(item.kickoff_utc))} · Model: ${Number(item.win_probability_pct || 0).toFixed(1)}% · ${escapeHtml(
+              { the_odds_api: "live quote", market_odds: "market consensus", model_estimate: "model estimate", model_fair: "MODEL FAIR ODDS — not bookable" }[item.odds_source] || item.odds_source || ""
+            )}</div>
           </div>
         `
         )
@@ -1362,7 +1553,13 @@
         <div class="print-summary-line"><span>Potential Payout:</span><strong>${escapeHtml(state.currency)}${payout.toFixed(2)}</strong></div>
       </div>
       <div class="print-footer">Take this slip to ${escapeHtml(state.slipBookie)} to place your bet.</div>
-      <div class="print-footer" style="margin-top:4px;">Prices are ${state.bookingSlip.every((x) => x.odds_source === "the_odds_api") ? "live quotes from The Odds API (snapshot at fetch time)" : "model estimates"} — confirm the actual price and terms with ${escapeHtml(state.slipBookie)} before staking. 18+ / play responsibly.</div>
+      <div class="print-footer" style="margin-top:4px;">${
+        state.bookingSlip.some((x) => x.odds_source === "model_fair")
+          ? "Some selections are priced at model fair odds, which no bookmaker offers — the combined price is indicative only; verify each leg with your bookmaker before staking."
+          : state.bookingSlip.every((x) => x.odds_source === "the_odds_api")
+            ? `Prices are live quotes from The Odds API (snapshot at fetch time) — confirm they still stand with ${escapeHtml(state.slipBookie)} before staking.`
+            : `Prices are model estimates — confirm the actual price and terms with ${escapeHtml(state.slipBookie)} before staking.`
+      } 18+ / play responsibly.</div>
     `;
     window.print();
   }
@@ -1374,14 +1571,17 @@
     const payout = stake * combinedOdds;
     const slipOddsLive =
       state.bookingSlip.length > 0 && state.bookingSlip.every((x) => x.odds_source === "the_odds_api");
-    const slipOddsNote = slipOddsLive
-      ? "Note: prices were live via The Odds API when fetched — verify they are still available before placing your bet."
-      : "Note: odds are model estimates — verify the actual price with your bookmaker before staking.";
+    const slipHasFair = state.bookingSlip.some((x) => x.odds_source === "model_fair");
+    const slipOddsNote = slipHasFair
+      ? "Note: some selections are model fair odds — no bookmaker offers them; combined price is indicative only."
+      : slipOddsLive
+        ? "Note: prices were live via The Odds API when fetched — verify they are still available before placing your bet."
+        : "Note: odds are model estimates — verify the actual price with your bookmaker before staking.";
     const lines = [
       `BOMBELE SLIP (${state.slipBookie})`,
       ...state.bookingSlip.map(
         (item, i) =>
-          `${i + 1}. ${item.home_team} vs ${item.away_team} — ${getSlipItemPick(item)} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
+          `${i + 1}. [${{ curated: "CURATED", model_favourite: "MODEL · FAV", model_value: "MODEL · VALUE" }[item.pick_kind || "curated"]}] ${item.home_team} vs ${item.away_team} — ${getSlipItemPick(item)} @ ${Number(item.best_odds).toFixed(2)} (${Number(item.win_probability_pct || 0).toFixed(1)}%)`
       ),
       `Selections: ${state.bookingSlip.length} | Combined Odds: ${combinedOdds.toFixed(2)} | Stake: ${state.currency}${stake.toFixed(2)} | Potential Payout: ${state.currency}${payout.toFixed(2)}`,
       slipOddsNote,
@@ -1400,12 +1600,19 @@
     const addBtn = e.target.closest("[data-slip-id]");
     if (addBtn) {
       e.stopPropagation();
-      toggleSlipItem(addBtn.getAttribute("data-slip-id"));
+      toggleSlipItem(addBtn.getAttribute("data-slip-id"), "curated");
+      return;
+    }
+    const modelBtn = e.target.closest("[data-slip-model]");
+    if (modelBtn) {
+      e.stopPropagation();
+      toggleSlipItem(modelBtn.getAttribute("data-slip-event"), modelBtn.getAttribute("data-slip-model"));
       return;
     }
     const remBtn = e.target.closest("[data-remove-slip]");
     if (remBtn) {
-      toggleSlipItem(remBtn.getAttribute("data-remove-slip"));
+      e.stopPropagation();
+      removeSlipItemById(remBtn.getAttribute("data-remove-slip"));
       return;
     }
   });

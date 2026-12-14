@@ -48,7 +48,23 @@ def build_fixture(case):
     }
 
 
+def _subpick_subset(sub):
+    if not sub:
+        return None
+    price = sub.get("price")
+    return {
+        "key": sub["key"],
+        "prob": sub["prob"],
+        "fair_odds": sub["fair_odds"],
+        "price": {"decimal": price["decimal"], "source": price["source"]} if price else None,
+        "ev_pct": sub["ev_pct"],
+        "coincidence": sub["coincidence"],
+        "children_legs": ",".join(l["key"] for l in (sub.get("children") or {}).get("legs", [])),
+    }
+
+
 def subset(pred):
+    mp = pred.get("model_picks")
     return {
         "category_id": pred["category_id"],
         "category_label": pred["category_label"],
@@ -75,6 +91,13 @@ def subset(pred):
             "source": pred["odds"]["source"],
             "estimated": pred["odds"]["estimated"],
         },
+        "model_picks": {
+            "available": mp["available"],
+            "favourite": _subpick_subset(mp.get("favourite")),
+            "value": _subpick_subset(mp.get("value")),
+            "value_reason": mp.get("value_reason"),
+            "value_candidates_scored": mp.get("value_candidates_scored"),
+        } if mp else None,
         "breakdown": {
             "empirical_prior_pct": pred["breakdown"]["empirical_prior_pct"],
             "quant_sim_pct": pred["breakdown"]["quant_sim_pct"],
