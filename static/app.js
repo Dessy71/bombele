@@ -721,6 +721,16 @@
     const avHtml = av.inert
       ? `<div class="om-avail om-avail-inert">Team news: <strong>not compiled</strong> — availability layer inert (NOT claimed fit). ${av.coverage ? `${av.coverage.compiled} of ${av.coverage.total} tracked clubs have compiled news` : ""}</div>`
       : `<div class="om-avail">Team news: home ${escapeHtml(((av.home || {}).entity) || "")} <strong>${escapeHtml((av.home || {}).band || "?")}</strong> (λ ×${Number((av.home || {}).multiplier ?? 1).toFixed(2)}) · away ${escapeHtml(((av.away || {}).entity) || "")} <strong>${escapeHtml((av.away || {}).band || "?")}</strong> (λ ×${Number((av.away || {}).multiplier ?? 1).toFixed(2)}) — ${av.coverage ? `${av.coverage.compiled}/${av.coverage.total} clubs compiled` : ""}${av.coverage && av.coverage.uncovered && av.coverage.uncovered.length ? ` · uncovered: ${escapeHtml(av.coverage.uncovered.slice(0, 6).join(", "))}${av.coverage.uncovered.length > 6 ? "…" : ""} (mean-fill, never 1.0)` : ""}</div>`;
+    const inf = av.inference;
+    const infClubs = (inf && Array.isArray(inf.clubs)) ? inf.clubs : [];
+    const appliedClubs = infClubs.filter((c) => c && c.applied);
+    const infHtml = !inf
+      ? ""
+      : inf.headlines_seen === 0
+        ? `<div class="om-infer om-infer-none">Absence news: ${inf.expired_headlines ? `${inf.expired_headlines} stale headline(s) auto-expired (&gt;${inf.ttl_hours || 240}h) — ` : ""}none scanned this fetch — availability NOT claimed clear (news unavailable or no absence coverage).</div>`
+        : appliedClubs.length
+          ? `<div class="om-infer om-infer-active"><span class="om-infer-badge">INFERRED · unverified</span> ${appliedClubs.map((c) => `${escapeHtml(c.club)}: ${escapeHtml((c.signals && c.signals[0] && c.signals[0].keyword) || "absence")} (${escapeHtml(c.sources && c.sources[0] || "")}${c.source_count > 1 ? ` +${c.source_count - 1}` : ""}) · conf ${Number(c.confidence || 0).toFixed(2)} · λ pressure +${Number(c.pressure || 0).toFixed(2)} · expires ~${Math.round(Number(c.expires_in_hours || 0))}h`).join(" — ")}. Inference only, capped — never treated as verified absence.</div>`
+          : `<div class="om-infer om-infer-below"><span class="om-infer-badge om-infer-badge-dim">INFERRED · below bar</span> ${inf.headlines_seen} absence signal(s) scanned — none cleared the confidence bar (needs ≥2 sources or a strong single source & fresh news). ZERO pressure applied.</div>`;
     const mass = Number(sg.grid_mass);
     const massOk = Math.abs(mass - 1) < 1e-6;
     const chips = [
@@ -735,6 +745,7 @@
       <div class="om-meta">λ home ${Number(sg.lambda_home).toFixed(2)} · λ away ${Number(sg.lambda_away).toFixed(2)} · ρ ${sg.rho} · home factor ×${sg.home_advantage_factor} · built from ${escapeHtml(String(sg.data_source || "unknown").replace(/_/g, " "))} (season snapshot, not live xG) · Elo ${sg.elo_used ? "applied" : "unavailable — flat 1500 collapse"} · attack/defence shrunk toward league average (n-eff home ${sg.shrink_home ?? "?"}, away ${sg.shrink_away ?? "?"})</div>
       <div class="om-chips">${chips}</div>
       ${avHtml}
+      ${infHtml}
       <div class="om-sentiment">Sentiment as a capped ±5% drift on the DIFFERENCE (never one side): home ${Number(sent.home || 0).toFixed(2)} · away ${Number(sent.away || 0).toFixed(2)} → λ drift ${Number(sent.drift_pct || 0) >= 0 ? "+" : ""}${Number(sent.drift_pct || 0).toFixed(2)}%. Availability and sentiment are shown separately on purpose — when they disagree, that disagreement is the signal.</div>
       ${buildCoverageHtml(p)}
     </div>`;

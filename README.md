@@ -189,6 +189,20 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
   the side difference) are shown separately — when they disagree, the disagreement
   is the signal. Uncovered clubs get the mean of the compiled clubs, never 1.0;
   with zero compiled the availability layer is inert and says so.
+- **Absences are also inferred from live news (opt-in, flagged).** Each card fetches a
+  dedicated absence-scoped RSS query (`"Home" OR "Away" (ruled out OR injured OR …)`, never
+  the top-3 sentiment feed). Headlines are keyword-classed (strong/medium/weak from
+  `knowledge_base.injury_inference`), attributed by distinctive club-token overlap
+  (ties = ambiguous, halved confidence), auto-expire after 240 h, and aggregate into a
+  per-club confidence with source-diversity weighting. **Below the confidence bar
+  (default 0.5) ⇒ ZERO pressure** — the signal is still shown, flagged as below bar.
+  Applied inference caps at 0.30 pressure and NEVER stacks above the verified crisis path:
+  verified clubs get verified + inferred (cap 1), uncovered clubs take max(mean-fill,
+  inferred), and an empty verified board is moved only by inference — flagged
+  `inferred:true` / `source: inferred_only`, shown with an INFERRED · unverified badge.
+  Nothing inferred is ever presented as verified. Gates: `npm run verify:injuries`
+  (synthetic, offline; both engines twin-tested; JS/Python outputs byte-identical on the
+  parity corpus).
 - **Verification gates.** `npm run verify` runs the §8 suite: staleness (current
   drop resolved from the calendar, never hardcoded), settlement round-trip
   (pricing == grading cell-for-cell), availability invariants, coverage
@@ -205,6 +219,36 @@ CI (`.github/workflows/ci.yml`) runs all four gates on every push.
 - **What this does NOT claim.** Goal prices are cross-check telemetry, not an
   edge claim vs the books. Synthetic/estimated odds are labelled as such in the
   UI. Team news has no scraper — it is curated by hand with per-record sourcing.
+
+## Rolling strength — the self-updating ratings engine
+
+A daily Vercel Cron job keeps real match results flowing into the model — no manual edits.
+
+- **`GET/POST /api/cron/refresh-strength`** (disabled with 503 until `CRON_SECRET` is set;
+  401 on bearer mismatch; 503 if Supabase is unconfigured) — fetches finished ESPN results
+  for every tracked league (`knowledge_base.espn_league_codes`, 20 leagues), one scoreboard
+  per league-day, and folds them into a single atomic blob in Supabase (`statedge_ratings`,
+  id=1): a pruned 45-day rolling match pool plus computed per-team rolling strength
+  (attack / defence / Elo / shrinkage) and per-league average goals. The last 3 days are
+  re-fetched on every run so score corrections replace stale rows (newest event_id wins);
+  `meta.backfill_complete` only flips once the full 45-day range has been covered, and
+  `MAX_FETCHES_PER_RUN` (500) spreads the first-time backfill across ~2 runs. A run where
+  EVERY league-day fails (ESPN down, misconfig) rewrites nothing and returns 502 — the
+  last good state stands.
+- **What the engine does with it.** At generation time both engines read the overlay
+  (Node: `lib/ratingsStore.js`, 60 s cache, best-effort; Python twin: `engine/ratings_overlay.py`).
+  Where a team has ≥4 rolling games, its rolling attack/defence blends over the curated
+  prior with weight `n/(n+12)` (thin samples keep the prior — 3 games never price a club);
+  when both sides qualify, rolling Elo is applied to the one-matrix analysis. Every priced
+  card reports the blend in `score_grid.rolling` telemetry (`weight`, `used`, `n`, `elo`,
+  `data_source: rolling_blend_with_curated_prior`). Absent or unconfigured state ⇒ the
+  curated snapshot stands, reported as such — never a fabricated default.
+- **Verification.** `npm run verify:ratings` proves the gate offline with a synthetic
+  season (backfill terminates and is idempotent, Elo/attack ordering follows results,
+  MIN_SAMPLE gate, failure-safe write, evaluator flow-through, determinism). Live behaviour
+  can only be proven in production: after merge, the cron seeds `statedge_ratings` over ~2
+  daily runs, and only a real-data walk-forward over the seeded pool may call any of this
+  “validated”. Until then the rolling blend is enrichment, not a proven edge.
 
 ## Post-match grading & self-calibration
 
@@ -294,6 +338,16 @@ error responses never leak internals.
 
 ## Known limitations
 
+- Absence inference is UNVERIFIED by construction: it re-derives each generate from fresh
+  Google News RSS (no persistence — an injury announced >10 days ago disappears), club
+  aliases are not mapped ("PSG" ≠ "Paris Saint-Germain" tokens, so absence side can be
+  misattributed when both clubs are named), and confidence is a heuristic over keyword
+  classes and source diversity, not a guarantee. It caps at 0.30 pressure and is flagged
+  everywhere it acts — but it is not a team-news feed.
+- Rolling strength is enrichment blended over the curated prior, not a validated upgrade.
+  The cron needs `CRON_SECRET` + Supabase configured and network access to ESPN at run time;
+  until a real-data walk-forward clears the bar, nothing about the rolling blend is claimed
+  as validated.
 - Odds come from one market feed; without `ODDS_API_KEY` the "bookmaker" columns are estimates (see above). With the key, h2h and Over 2.5 are live EU/UK quotes; everything else stays estimated.
 - `WEEKLY_DROPS`, supplemental fixtures and European congestion alerts are curated
   snapshots with fixed dates — regenerate `data/knowledge_base.json` as the season moves.
